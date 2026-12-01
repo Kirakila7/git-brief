@@ -114,6 +114,20 @@ export function renderExecutiveCoverSvg(context, brief) {
   const repoFull = escapeXml(truncateByDisplayWidth(context.projectName, 44));
   const dateStr = escapeXml(brief.meta.dateStr);
   const branch = escapeXml(truncateByDisplayWidth(context.branch || 'main', 22));
+  const scopePillText = context.authorFilter
+    ? `PERSONAL · ${truncateByDisplayWidth(context.authorFilter, 20)}`
+    : (context.authorBreakdown || []).length > 1
+      ? `TEAM · ${context.authorBreakdown.length} CONTRIBUTORS`
+      : `BRANCH · ${truncateByDisplayWidth(context.branch || 'main', 20)}`;
+  const sanitizedBadge = context.redactedInternal
+    ? `<rect x="818" y="324" width="186" height="48" rx="10" fill="rgba(16,185,129,0.22)" stroke="#10B981" stroke-width="1.5"/>
+  <text x="911" y="356" text-anchor="middle" fill="#6EE7B7" font-size="19" font-weight="800" font-family="${MONO_STACK}">SANITIZED ✓</text>`
+    : '';
+  const ticketsBadge =
+    (context.tickets || []).length > 0 && !context.redactedInternal
+      ? `<rect x="540" y="324" width="464" height="48" rx="10" fill="rgba(37,99,235,0.16)" stroke="rgba(96,165,250,0.45)" stroke-width="1.5"/>
+  <text x="562" y="356" fill="#BFDBFE" font-size="19" font-weight="700" font-family="${MONO_STACK}">tickets: ${escapeXml(truncateByDisplayWidth(context.tickets.slice(0, 4).join(', '), 32))}</text>`
+      : '';
   const commitsCount = context.commits?.length || 0;
   const { filesChanged = 0, insertions = 0, deletions = 0 } = context.stats || {};
   const bullets = (context.highlights?.length > 0
@@ -175,8 +189,9 @@ export function renderExecutiveCoverSvg(context, brief) {
   <text x="76" y="218" fill="#FFFFFF" font-size="60" font-weight="900" font-family="${FONT_STACK}">${project}</text>
   <text x="76" y="278" fill="#CBD5E1" font-size="28" font-weight="500" font-family="${FONT_STACK}">工程研发工作日报 · 交付进度与风险摘要</text>
 
-  <rect x="76" y="324" width="440" height="48" rx="10" fill="rgba(255,255,255,0.08)" stroke="rgba(148,163,184,0.35)" stroke-width="1.5"/>
-  <text x="98" y="356" fill="#E2E8F0" font-size="21" font-weight="600" font-family="${MONO_STACK}">branch: ${branch}</text>
+  <rect x="76" y="324" width="446" height="48" rx="10" fill="rgba(255,255,255,0.08)" stroke="rgba(148,163,184,0.35)" stroke-width="1.5"/>
+  <text x="98" y="356" fill="#E2E8F0" font-size="20" font-weight="600" font-family="${MONO_STACK}">${escapeXml(scopePillText)}</text>
+  ${ticketsBadge}${sanitizedBadge}
 
   ${kpiSvg}
 

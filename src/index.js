@@ -1,4 +1,16 @@
 export {
+  analyzeGitContext,
+  classifyCommitType,
+  formatCommitsCsv,
+  resolveDateWindow,
+  SUPPORTED_DATE_PRESETS,
+} from './analytics.js';
+export {
+  buildWorkplaceAppHtml,
+  createWorkplaceServer,
+  startWorkplaceServer,
+} from './app-server.js';
+export {
   collectGitContext,
   collectMultiRepoContext,
   discoverGitRepos,
@@ -20,13 +32,25 @@ export {
   writeBriefBundle,
 } from './workbench.js';
 export {
+  buildReportWebhookRequest,
   categorizeCommits,
+  computeDingtalkSignature,
+  computeFeishuSignature,
   formatWorkReport,
   linkifyTickets,
   sendWorkReport,
   SUPPORTED_REPORT_CHANNELS,
   SUPPORTED_REPORT_TEMPLATES,
 } from './work-report.js';
+export {
+  buildCiWorkflowYaml,
+  buildScheduleSnippet,
+  DEFAULT_HISTORY_PATH,
+  initWorkspace,
+  listHistory,
+  recordHistoryEntry,
+  rollupHistory,
+} from './workspace.js';
 export {
   buildGitHubIssueDrafts,
   collectFeedbackFromSources,
@@ -54,10 +78,15 @@ export {
 export {
   CONFIG_KEYS,
   DEFAULT_CONFIG,
+  deleteProfile,
   inspectConfig,
+  listProfiles,
   loadConfig,
   maskConfigSecrets,
   resetConfig,
   saveConfig,
+  saveProfile,
+  useProfile,
   validateConfigPatch,
+  validateProfileName,
 } from './config.js';

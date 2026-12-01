@@ -1,7 +1,7 @@
 {
   "name": "git-brief",
-  "version": "1.1.0",
-  "description": "Zero-dependency engineering daily/weekly work briefs, minimalist KPI visual reports, 6-channel team webhooks, and open-source community feedback triage loop.",
+  "version": "2.0.0",
+  "description": "Product-grade zero-dependency workplace engineering brief studio (local web app + CLI): daily/weekly/standup/exec/release/perf reports, analytics, signed 6-channel webhooks, history rollups, and open-source feedback triage.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -25,6 +25,8 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
+    "serve": "node src/cli.js serve --open",
+    "init": "node src/cli.js init",
     "generate": "node src/cli.js generate"
   },
   "keywords": [

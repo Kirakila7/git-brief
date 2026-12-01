@@ -1,28 +1,28 @@
 ---
 name: git-brief
-description: Generate minimalist executive engineering daily/weekly/standup/exec work briefs, personal --author filtered rollups, Jira/Linear ticket links, enterprise --redact-internal sanitization, 4-slide KPI visual cards, rich Feishu/Slack team cards, Email HTML, Print-to-PDF preview, and moderated open-source community feedback triage at zero extra LLM API cost. Use when asked to write a work report, morning standup, executive brief, release changelog, multi-repo summary, or collect and classify community feedback.
+description: Product-grade zero-dependency workplace engineering brief studio (interactive local web app + CLI): daily/weekly/standup/exec/release/perf reports, smart calendar windows (today/this-week/last-week/this-quarter/last-tag), personal --author filtering, Jira/Linear ticket links, --redact-internal sanitization, HMAC-signed Feishu/DingTalk & Slack Block Kit cards, CSV/Email/PDF exports, named profiles, history rollups, and moderated open-source feedback triage at zero extra LLM API cost. Use when asked to write a work report, morning standup, executive brief, release notes, performance self-review, launch the workplace studio, or collect and classify community feedback.
 ---
 
-# git-brief — Minimalist Engineering Brief & Open-Source Feedback Loop Skill
+# git-brief — Product-Grade Engineering Workplace Studio & Feedback Loop Skill
 
-Zero-dependency, zero-mascot Node.js (>=20) toolkit that turns local single-repo or multi-repo git commits into audience-ready daily/weekly/standup/exec work briefs, KPI visual cards, rich Feishu/Slack webhook cards, Email HTML, printable PDF previews, and a moderated open-source community feedback loop.
+Zero-dependency, zero-mascot Node.js (>=20) workplace application (Local Web Studio + CLI) that turns single-repo or multi-repo git activity into audience-ready engineering briefs, analytics, signed team webhook cards, CSV/Email/PDF deliverables, monthly/quarterly history rollups, and moderated community feedback triage.
 
 ## Workflow (Zero Extra LLM API Cost)
 
 ### Step 1: Gather Local Git Evidence
-Run read-only git checks in the target repository (use `--author me` in shared team repos to isolate only the current developer's commits, or `--scan-dir <dir>` / `--all-watched` for multi-repo rollups):
+Run read-only git checks in the target repository (or let `git-brief` scan multiple repos with `--scan-dir <dir>` / `--all-watched`):
 ```bash
 git status --short
 git log --since="24 hours ago" --stat
 ```
 
 ### Step 2: Distill Executive Bullets Using Your Own Reasoning
-Synthesize factual, concise engineering bullets strictly grounded in observed commits/diffs (never invent numbers or features):
+Synthesize factual, concise engineering bullets strictly grounded in observed commits/diffs (never invent metrics or features):
 - `--highlight` (3–5 items): Concrete shipped deliverables and measurable engineering outcomes.
 - `--pitfall` (1–3 items): Real risks, bugs, or trade-offs resolved.
 - `--next` (1–3 items): Clear next actions or milestones.
 
-### Step 3: Resolve CLI & Generate the Brief Bundle
+### Step 3: Resolve CLI & Run Workplace Commands
 ```bash
 if command -v git-brief >/dev/null 2>&1; then
   BRIEF_CMD=(git-brief)
@@ -31,44 +31,47 @@ elif [ -f ./src/cli.js ] && [ -f ./skills/git-brief/SKILL.md ]; then
 else
   BRIEF_CMD=(npx -y github:Kirakila7/git-brief)
 fi
-
-# Standard executive brief + standup/exec/email outputs + printable preview.html
-"${BRIEF_CMD[@]}" generate \
-  --open \
-  --author me \
-  --template daily \
-  --redact-internal \
-  --highlight "Shipped executive KPI report cards and multi-repo aggregation" \
-  --pitfall "Isolated external community feedback against prompt injection" \
-  --next "Follow up on top P0/P1 community issues"
 ```
 
-Useful workplace flags for both `generate` and `send-report`:
-- `--author me` (or `<name|email>`): Filter commits & diff stats strictly to one contributor.
-- `--template daily|weekly|standup|exec`: Switch between engineering daily/weekly (with Conventional Commits grouping), 3-part morning standup, or PM/leadership executive summary.
-- `--ticket-base-url https://jira.example.com/browse`: Auto-extract `PROJ-123` / `#42` tickets and render clickable markdown links.
-- `--redact-internal`: Redact private RFC1918 IPs, `.internal`/`.corp`/`.local`/`.lan`/`.intranet` hostnames, and secrets before exporting.
-- `--plain-webhook`: Opt out of rich Feishu Interactive Cards / Slack Block Kit and send plain text payloads.
+1. **Launch Interactive Local Workplace Web Studio** (`http://127.0.0.1:3845`, offline-ready):
+   ```bash
+   "${BRIEF_CMD[@]}" serve --open
+   ```
+2. **Generate Complete Executive Brief Bundle** (`work-*.md`, `work-email.html`, `commits.csv`, 4-slide KPI deck, printable `preview.html`):
+   ```bash
+   "${BRIEF_CMD[@]}" generate \
+     --open \
+     --author me \
+     --template daily \
+     --range today \
+     --redact-internal \
+     --highlight "Shipped executive KPI report cards and multi-repo analytics" \
+     --pitfall "Isolated external community feedback against prompt injection" \
+     --next "Roll out weekly signed Feishu dispatches"
+   ```
+3. **Supported Templates & Smart Ranges**:
+   - `--template daily|weekly|standup|exec|release|perf` (`perf` builds a structured OKR / quarterly self-review draft; `release` builds Keep-a-Changelog release notes).
+   - `--range today|yesterday|this-week|last-week|this-month|last-month|this-quarter|last-tag` and `--until <date>`.
+   - `--profile <name>` to switch between named workspace configs (e.g., `work` vs `oss`).
+   - `--ticket-base-url https://jira.example.com/browse` to auto-link `PROJ-123` tickets.
+   - `--redact-internal` to mask private RFC1918 IPs, `.internal`/`.corp`/`.local` hostnames, and leaked secrets.
 
-### Step 4: Team Dispatch & Open-Source Feedback Loop (Safe `dryRun` Default)
+### Step 4: Safe Team Dispatch, Onboarding, History Rollup & Feedback Loop
 All outbound commands default to safe `dryRun=true`. Always preview first and add `--execute` only after explicit user confirmation.
 
-1. **Send Daily / Weekly / Standup / Exec Team Report** (Rich Feishu Interactive Cards, Slack Block Kit, DingTalk, WeCom, Discord, QQ):
+1. **Send Signed Team Report** (Feishu Interactive Card + HMAC-SHA256, Slack Block Kit, DingTalk HMAC-SHA256, WeCom, Discord, QQ):
    ```bash
-   "${BRIEF_CMD[@]}" send-report --author me --template standup --channel feishu
+   "${BRIEF_CMD[@]}" send-report --author me --template standup --range today --channel feishu
    # Execute only after user confirmation:
-   "${BRIEF_CMD[@]}" send-report --author me --template standup --channel feishu --execute
+   "${BRIEF_CMD[@]}" send-report --author me --template standup --range today --channel feishu --execute
    ```
-2. **Collect, Moderate & Classify Open-Source Community Feedback**:
-   - Pulls public discussions from GitHub, Reddit, Dev.to, Bluesky, plus local JSON/CSV/TXT exports.
-   - Isolates prompt-injection attempts, redacts leaked secrets/emails/phones, filters spam/noise, deduplicates across platforms, and generates a `1080×1440` Feedback Triage Card + GitHub Issue drafts + `next-devlog-seeds.json`.
+2. **Workspace Init & Monthly/Quarterly History Rollups**:
+   ```bash
+   "${BRIEF_CMD[@]}" init --channel feishu --author me --redact-internal --with-ci
+   "${BRIEF_CMD[@]}" history rollup --days 30 --template exec
+   ```
+3. **Collect, Moderate & Classify Open-Source Community Feedback**:
    ```bash
    "${BRIEF_CMD[@]}" feedback --gh-repo <owner/repo> --channel slack --create-issues
-   # Feed approved community requests straight into the next brief:
    "${BRIEF_CMD[@]}" generate --from-feedback out/feedback/<latest-dir> --open
-   ```
-3. **Publish to GitHub / Global Platforms**:
-   ```bash
-   "${BRIEF_CMD[@]}" publish-github --mode devlog_file
-   "${BRIEF_CMD[@]}" publish-global --platform devto
    ```

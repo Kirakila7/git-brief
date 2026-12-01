@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { analyzeGitContext, resolveDateWindow } from './analytics.js';
 
 const IGNORED_SCAN_DIRS = new Set([
   'node_modules',
@@ -99,7 +100,7 @@ function parseNumstatOutput(numstatText) {
   }
   return {
     stats: { filesChanged: files.size, insertions, deletions },
-    changedFiles: [...files].slice(0, 20),
+    changedFiles: [...files].slice(0, 30),
   };
 }
 
@@ -177,7 +178,7 @@ function buildAuthorBreakdown(commits = []) {
 function applyRedaction(context, enabled) {
   if (!enabled) return context;
   const clean = (s) => redactInternalText(s);
-  return {
+  const redacted = {
     ...context,
     redactedInternal: true,
     branch: clean(context.branch),
@@ -197,15 +198,21 @@ function applyRedaction(context, enabled) {
         }))
       : undefined,
   };
+  return {
+    ...redacted,
+    analytics: analyzeGitContext(redacted),
+  };
 }
 
 /**
- * Collect git commit history, diff stats, tickets, and author breakdown from a local repository.
+ * Collect git commit history, diff stats, tickets, author breakdown, and engineering analytics.
  */
 export function collectGitContext({
   repoPath = process.cwd(),
   since = '24 hours ago',
-  maxCommits = 10,
+  until = '',
+  rangePreset = '',
+  maxCommits = 40,
   author = '',
   redactInternal = false,
   projectName,
@@ -213,6 +220,7 @@ export function collectGitContext({
   pitfalls = [],
   nextSteps = [],
 } = {}) {
+  const window = resolveDateWindow({ since, until, preset: rangePreset });
   const isGitRepo = runGit(repoPath, ['rev-parse', '--is-inside-work-tree']) === 'true';
 
   if (!isGitRepo) {
@@ -221,7 +229,11 @@ export function collectGitContext({
       repoPath,
       projectName: projectName || basename(repoPath),
       branch: 'local',
-      since,
+      since: window.since || since,
+      until: window.until,
+      rangeLabel: window.label,
+      lastTag: '',
+      workingTreeChanges: 0,
       authorFilter: author || '',
       authorBreakdown: [],
       tickets: extractTickets({ highlights }),
@@ -233,19 +245,34 @@ export function collectGitContext({
       nextSteps: Array.isArray(nextSteps) ? nextSteps : [],
       collectedAt: new Date().toISOString(),
     };
-    return applyRedaction(base, redactInternal);
+    const withAnalytics = { ...base, analytics: analyzeGitContext(base) };
+    return applyRedaction(withAnalytics, redactInternal);
   }
 
   const branch = runGit(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD']) || 'main';
   const remoteUrl = runGit(repoPath, ['remote', 'get-url', 'origin']);
   const detectedName = normalizeRepoName(remoteUrl, repoPath);
   const resolvedAuthor = resolveGitAuthor(repoPath, author);
+  const lastTag = runGit(repoPath, ['describe', '--tags', '--abbrev=0']);
+  const porcelain = runGit(repoPath, ['status', '--porcelain']);
+  const workingTreeChanges = porcelain ? porcelain.split('\n').filter(Boolean).length : 0;
 
   const logFormat = '%h%x1f%ad%x1f%an%x1f%s';
   const authorArgs = resolvedAuthor ? [`--author=${resolvedAuthor}`] : [];
+  const timeArgs = [];
+  let revRangeArg = [];
+
+  if (window.preset === 'last-tag' && lastTag) {
+    revRangeArg = [`${lastTag}..HEAD`];
+  } else {
+    if (window.since) timeArgs.push(`--since=${window.since}`);
+    if (window.until) timeArgs.push(`--until=${window.until}`);
+  }
+
   let rawLog = runGit(repoPath, [
     'log',
-    `--since=${since}`,
+    ...revRangeArg,
+    ...timeArgs,
     ...authorArgs,
     '-n',
     String(maxCommits),
@@ -253,7 +280,7 @@ export function collectGitContext({
     `--pretty=format:${logFormat}`,
   ]);
 
-  if (!rawLog) {
+  if (!rawLog && !window.until && window.preset !== 'last-tag') {
     rawLog = runGit(repoPath, [
       'log',
       ...authorArgs,
@@ -265,7 +292,7 @@ export function collectGitContext({
   }
 
   const commits = rawLog
-    ? rawLog.split('\n').map((line) => {
+    ? rawLog.split('\n').filter(Boolean).map((line) => {
         const [sha, date, commitAuthor, subject] = line.split('\x1f');
         return { sha, date, author: commitAuthor, subject };
       })
@@ -275,10 +302,12 @@ export function collectGitContext({
   let changedFiles = [];
 
   if (commits.length > 0) {
-    if (resolvedAuthor) {
-      // Author-scoped stats so teammates' commits are never mixed into personal reports
+    if (resolvedAuthor || window.until) {
+      // Use numstat over exact matched commit list for author or bounded date windows
       const numstatRaw = runGit(repoPath, [
         'log',
+        ...revRangeArg,
+        ...timeArgs,
         ...authorArgs,
         '-n',
         String(commits.length),
@@ -291,22 +320,29 @@ export function collectGitContext({
     } else {
       const oldest = commits[commits.length - 1].sha;
       const parentExists = runGit(repoPath, ['rev-parse', '--verify', `${oldest}^`]);
-      const range = parentExists ? `${oldest}^..HEAD` : oldest;
+      const range = parentExists ? `${oldest}^..HEAD` : `${EMPTY_TREE_SHA}..HEAD`;
 
       const shortstat = runGit(repoPath, ['diff', '--shortstat', range]);
       stats = parseShortstat(shortstat);
 
       const filesRaw = runGit(repoPath, ['diff', '--name-only', range]);
-      changedFiles = filesRaw ? filesRaw.split('\n').filter(Boolean).slice(0, 20) : [];
+      changedFiles = filesRaw ? filesRaw.split('\n').filter(Boolean).slice(0, 30) : [];
     }
   }
+
+  const rangeLabel =
+    window.preset === 'last-tag' && lastTag ? `${lastTag}..HEAD` : window.label;
 
   const base = {
     isGitRepo: true,
     repoPath,
     projectName: projectName || detectedName,
     branch,
-    since,
+    since: window.since || (lastTag ? `${lastTag}..HEAD` : since),
+    until: window.until,
+    rangeLabel,
+    lastTag,
+    workingTreeChanges,
     authorFilter: resolvedAuthor,
     authorBreakdown: buildAuthorBreakdown(commits),
     tickets: extractTickets({ branch, commits, highlights }),
@@ -318,7 +354,8 @@ export function collectGitContext({
     nextSteps: Array.isArray(nextSteps) ? nextSteps : [],
     collectedAt: new Date().toISOString(),
   };
-  return applyRedaction(base, redactInternal);
+  const withAnalytics = { ...base, analytics: analyzeGitContext(base) };
+  return applyRedaction(withAnalytics, redactInternal);
 }
 
 export function discoverGitRepos({ scanDirs = [], repos = [], maxDepth = 2 } = {}) {
@@ -385,7 +422,9 @@ export function collectMultiRepoContext({
   scanDirs = [],
   repos = [],
   since = '24 hours ago',
-  maxCommitsPerRepo = 6,
+  until = '',
+  rangePreset = '',
+  maxCommitsPerRepo = 15,
   maxDepth = 2,
   author = '',
   redactInternal = false,
@@ -394,11 +433,13 @@ export function collectMultiRepoContext({
   pitfalls = [],
   nextSteps = [],
 } = {}) {
+  const window = resolveDateWindow({ since, until, preset: rangePreset });
   const discoveredRepos = discoverGitRepos({ scanDirs, repos, maxDepth });
-  const perRepoLimit = Math.max(1, Number(maxCommitsPerRepo) || 6);
+  const perRepoLimit = Math.max(1, Number(maxCommitsPerRepo) || 15);
   const logFormat = '%h%x1f%ad%x1f%an%x1f%s%x1f%ct';
   const activeProjectsWithTs = [];
   let effectiveAuthorFilter = '';
+  let totalWorkingTreeChanges = 0;
 
   for (const repoPath of discoveredRepos) {
     const isWorkTree = runGit(repoPath, ['rev-parse', '--is-inside-work-tree']) === 'true';
@@ -407,10 +448,18 @@ export function collectMultiRepoContext({
     const resolvedAuthor = resolveGitAuthor(repoPath, author);
     if (resolvedAuthor && !effectiveAuthorFilter) effectiveAuthorFilter = resolvedAuthor;
     const authorArgs = resolvedAuthor ? [`--author=${resolvedAuthor}`] : [];
+    const lastTag = runGit(repoPath, ['describe', '--tags', '--abbrev=0']);
+    const timeArgs = [];
+    const revRangeArg = window.preset === 'last-tag' && lastTag ? [`${lastTag}..HEAD`] : [];
+    if (revRangeArg.length === 0) {
+      if (window.since) timeArgs.push(`--since=${window.since}`);
+      if (window.until) timeArgs.push(`--until=${window.until}`);
+    }
 
     const rawLog = runGit(repoPath, [
       'log',
-      `--since=${since}`,
+      ...revRangeArg,
+      ...timeArgs,
       ...authorArgs,
       '-n',
       String(perRepoLimit),
@@ -434,13 +483,16 @@ export function collectMultiRepoContext({
     const shortName = detectedName.includes('/')
       ? detectedName.split('/').pop() || basename(repoPath)
       : detectedName || basename(repoPath);
+    const porcelain = runGit(repoPath, ['status', '--porcelain']);
+    totalWorkingTreeChanges += porcelain ? porcelain.split('\n').filter(Boolean).length : 0;
 
     let stats;
     let changedFiles;
-    if (resolvedAuthor) {
+    if (resolvedAuthor || window.until) {
       const numstatRaw = runGit(repoPath, [
         'log',
-        `--since=${since}`,
+        ...revRangeArg,
+        ...timeArgs,
         ...authorArgs,
         '-n',
         String(parsedCommits.length),
@@ -470,6 +522,7 @@ export function collectMultiRepoContext({
       shortName,
       repoPath,
       branch,
+      lastTag,
       commits: repoCommits,
       stats,
       changedFiles,
@@ -504,7 +557,7 @@ export function collectMultiRepoContext({
       });
     }
     for (const file of proj.changedFiles) {
-      if (changedFiles.length < 30) changedFiles.push(`${proj.shortName}/${file}`);
+      if (changedFiles.length < 40) changedFiles.push(`${proj.shortName}/${file}`);
     }
   }
 
@@ -524,7 +577,11 @@ export function collectMultiRepoContext({
     projects,
     projectName: resolvedProjectName,
     branch: 'multi',
-    since,
+    since: window.since || since,
+    until: window.until,
+    rangeLabel: window.label,
+    lastTag: '',
+    workingTreeChanges: totalWorkingTreeChanges,
     authorFilter: effectiveAuthorFilter,
     authorBreakdown: buildAuthorBreakdown(commits),
     tickets: extractTickets({ commits, highlights }),
@@ -536,5 +593,6 @@ export function collectMultiRepoContext({
     nextSteps: Array.isArray(nextSteps) ? nextSteps : [],
     collectedAt: new Date().toISOString(),
   };
-  return applyRedaction(base, redactInternal);
+  const withAnalytics = { ...base, analytics: analyzeGitContext(base) };
+  return applyRedaction(withAnalytics, redactInternal);
 }

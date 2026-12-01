@@ -35,12 +35,24 @@ import {
 } from './ai-summarizer.js';
 import {
   CONFIG_KEYS,
+  deleteProfile,
   inspectConfig,
+  listProfiles,
   loadConfig,
   resetConfig,
   saveConfig,
+  saveProfile,
+  useProfile,
   validateConfigPatch,
 } from './config.js';
+import {
+  DEFAULT_HISTORY_PATH,
+  initWorkspace,
+  listHistory,
+  recordHistoryEntry,
+  rollupHistory,
+} from './workspace.js';
+import { startWorkplaceServer } from './app-server.js';
 
 const PACKAGE_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -49,6 +61,8 @@ const VALUE_FLAGS = new Map([
   ['--name', 'projectName'],
   ['--title', 'title'],
   ['--since', 'since'],
+  ['--until', 'until'],
+  ['--range', 'rangePreset'],
   ['--out', 'outputDir'],
   ['--mode', 'mode'],
   ['--tag', 'tag'],
@@ -58,6 +72,7 @@ const VALUE_FLAGS = new Map([
   ['--channel', 'channel'],
   ['--endpoint', 'endpoint'],
   ['--token', 'token'],
+  ['--secret', 'secret'],
   ['--group-id', 'groupId'],
   ['--user-id', 'userId'],
   ['--period', 'period'],
@@ -73,6 +88,12 @@ const VALUE_FLAGS = new Map([
   ['--author', 'author'],
   ['--template', 'template'],
   ['--ticket-base-url', 'ticketBaseUrl'],
+  ['--profile', 'profile'],
+  ['--port', 'port'],
+  ['--host', 'host'],
+  ['--days', 'days'],
+  ['--limit', 'limit'],
+  ['--watch-dirs', 'watchDirs'],
 ]);
 
 const ARRAY_FLAGS = new Map([
@@ -92,6 +113,8 @@ const BOOLEAN_FLAGS = new Map([
   ['--create-issues', 'createIssues'],
   ['--redact-internal', 'redactInternal'],
   ['--plain-webhook', 'plainWebhook'],
+  ['--with-ci', 'withCi'],
+  ['--global', 'global'],
   ['--execute', 'execute'],
   ['--open', 'open'],
   ['--local', 'local'],
@@ -116,6 +139,10 @@ function getPackageVersion() {
   } catch {
     return '0.0.0';
   }
+}
+
+function getEffectiveHistoryPath() {
+  return process.env.GIT_BRIEF_HISTORY_PATH || DEFAULT_HISTORY_PATH;
 }
 
 export function parseArgs(argv) {
@@ -207,10 +234,10 @@ export function findLatestBundle(outputDir = 'out') {
   return candidates[0]?.dir || null;
 }
 
-function openInBrowser(filePath) {
+function openInBrowser(target) {
   if (process.env.GIT_BRIEF_NO_OPEN === '1') return { ok: true, skipped: true };
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', filePath] : [filePath];
+  const args = process.platform === 'win32' ? ['/c', 'start', '', target] : [target];
   try {
     const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
     if (typeof child.unref === 'function') child.unref();
@@ -222,29 +249,35 @@ function openInBrowser(filePath) {
 
 function getHelpText() {
   return `git-brief CLI (v${getPackageVersion()})
-Minimalist zero-dependency engineering work briefs, KPI visual cards, 6-channel team reports & open-source feedback triage loop.
+Product-grade zero-dependency workplace engineering brief studio, multi-repo analytics, 6-channel signed webhooks & open-source feedback triage loop.
 
 Usage:
-  git-brief [generate] [--repo <path>] [--author me|<name>] [--template daily|weekly|standup|exec] [--ticket-base-url <url>] [--redact-internal] [--scan-dir <path>] [--all-watched] [--since <window>] [--from-feedback <dir>] [--ai] [--open] [--json]
-  git-brief send-report [--channel feishu|dingtalk|wecom|slack|discord|qq_onebot] [--period daily|weekly] [--template daily|weekly|standup|exec] [--author me|<name>] [--ticket-base-url <url>] [--redact-internal] [--plain-webhook] [--scan-dir <path>] [--all-watched] [--ai] [--execute]
+  git-brief serve|app [--port 3845] [--host 127.0.0.1] [--profile <name>] [--open]
+  git-brief init [--channel feishu] [--template daily] [--author me] [--ticket-base-url <url>] [--redact-internal] [--with-ci] [--global] [--json]
+  git-brief [generate] [--repo <path>] [--profile <name>] [--author me|<name>] [--template daily|weekly|standup|exec|release|perf] [--range today|this-week|last-week|this-month|this-quarter|last-tag] [--since <date>] [--until <date>] [--ticket-base-url <url>] [--redact-internal] [--scan-dir <path>] [--all-watched] [--from-feedback <dir>] [--ai] [--open] [--json]
+  git-brief send-report [--channel feishu|dingtalk|wecom|slack|discord|qq_onebot] [--template daily|weekly|standup|exec|release|perf] [--secret <hmac>] [--author me|<name>] [--range <preset>] [--since <date>] [--until <date>] [--ticket-base-url <url>] [--redact-internal] [--plain-webhook] [--profile <name>] [--scan-dir <path>] [--all-watched] [--ai] [--execute]
+  git-brief history [list|rollup] [--days 30] [--limit 20] [--template exec|perf|weekly] [--json]
   git-brief feedback [--gh-repo <owner/repo>] [--url <reddit|devto|bluesky>] [--import <file>] [--register-url <url>] [--since <window>] [--channel <ch>] [--create-issues] [--execute]
   git-brief publish-github [--mode devlog_file|release] [--tag <tag>] [--gh-repo <owner/repo>] [--execute]
   git-brief publish-global --platform devto|bluesky|x|reddit|linkedin [--bundle <dir>] [--published] [--execute]
-  git-brief config show|set|reset [--local] [--json]
-  git-brief doctor [--repo <path>] [--json]
+  git-brief config show|set|reset|profile [list|set|use|delete] [--local] [--json]
+  git-brief doctor [--repo <path>] [--profile <name>] [--json]
 
 Examples:
-  git-brief generate --author me --open
-  git-brief send-report --author me --template standup --channel feishu
-  git-brief send-report --template exec --period weekly --ticket-base-url https://jira.company.com/browse/ --channel slack
-  git-brief feedback --gh-repo owner/repo --channel slack --create-issues
-  git-brief generate --from-feedback out/feedback/<dir> --open
+  git-brief serve --open
+  git-brief init --channel feishu --author me --redact-internal --with-ci
+  git-brief send-report --author me --template standup --range today --channel feishu
+  git-brief generate --template perf --range this-quarter --author me --open
+  git-brief generate --template release --range last-tag --open
+  git-brief history rollup --days 30 --template exec
 `;
 }
 
 function collectCliContext(opts, savedCfg, { repoPath, since }) {
   const author = opts.author !== undefined ? opts.author : savedCfg.defaultAuthor || '';
   const redactInternal = Boolean(opts.redactInternal || savedCfg.redactInternal);
+  const until = opts.until || '';
+  const rangePreset = opts.rangePreset || '';
   const scanDirs = [
     ...normalizePathList(opts.scanDirs),
     ...(opts.allWatched ? normalizePathList(savedCfg.watchDirs) : []),
@@ -259,6 +292,8 @@ function collectCliContext(opts, savedCfg, { repoPath, since }) {
       repos: explicitRepos,
       maxDepth: opts.maxDepth ? Number(opts.maxDepth) : 2,
       since,
+      until,
+      rangePreset,
       author,
       redactInternal,
       projectName: opts.projectName,
@@ -271,6 +306,8 @@ function collectCliContext(opts, savedCfg, { repoPath, since }) {
     repoPath,
     projectName: opts.projectName,
     since,
+    until,
+    rangePreset,
     author,
     redactInternal,
     highlights: opts.highlights,
@@ -320,19 +357,19 @@ async function runDoctor(opts, savedCfg) {
     label: 'Git repository',
     status: gitCtx.isGitRepo ? 'ok' : 'warn',
     detail: gitCtx.isGitRepo
-      ? `branch "${gitCtx.branch}" · ${gitCtx.commits.length} commits (+${gitCtx.stats.insertions}/-${gitCtx.stats.deletions})`
+      ? `branch "${gitCtx.branch}" · ${gitCtx.commits.length} commits (+${gitCtx.stats.insertions}/-${gitCtx.stats.deletions})${gitCtx.lastTag ? ` · last tag ${gitCtx.lastTag}` : ''}`
       : 'not a git repository',
   });
 
-  const inspected = inspectConfig({ repoPath });
+  const inspected = inspectConfig({ repoPath, profile: opts.profile || '' });
   const watchedDirs = normalizePathList(savedCfg.watchDirs);
   const watchedRepos = normalizePathList(savedCfg.watchRepos);
   const discovered = watchedDirs.length || watchedRepos.length ? discoverGitRepos({ scanDirs: watchedDirs, repos: watchedRepos }) : [];
   checks.push({
     id: 'config',
-    label: 'Configuration',
+    label: 'Configuration & Profiles',
     status: 'ok',
-    detail: `out=${savedCfg.outputDir || 'out'}, channel=${savedCfg.defaultReportChannel || 'feishu'}, watched=${discovered.length}`,
+    detail: `out=${savedCfg.outputDir || 'out'}, channel=${savedCfg.defaultReportChannel || 'feishu'}, template=${savedCfg.defaultTemplate || 'daily'}, profile=${inspected.activeProfile || '(default)'}, watched=${discovered.length}`,
   });
 
   const ai = getAiKeyStatus({ provider: savedCfg.aiProvider || 'auto', model: savedCfg.aiModel || undefined, endpoint: savedCfg.aiEndpoint || undefined, apiKey: savedCfg.aiApiKey || undefined });
@@ -363,14 +400,16 @@ async function runDoctor(opts, savedCfg) {
 
 function handleConfig(opts) {
   const repoPath = opts.repoPath || process.cwd();
-  const [sub = 'show', key, ...rest] = opts.positionals;
-  const val = rest.join(' ');
+  const [sub = 'show', arg1, arg2, ...rest] = opts.positionals;
+
   if (sub === 'show') {
-    const info = inspectConfig({ repoPath });
-    console.log(JSON.stringify({ config: info.maskedConfig, sources: info.sources }, null, 2));
+    const info = inspectConfig({ repoPath, profile: opts.profile || '' });
+    console.log(JSON.stringify({ config: info.maskedConfig, activeProfile: info.activeProfile, profiles: info.profiles, sources: info.sources }, null, 2));
     return;
   }
   if (sub === 'set') {
+    const key = arg1;
+    const val = [arg2, ...rest].filter((v) => v !== undefined).join(' ');
     if (!key) throw new CliError('Missing config key.', `Valid keys: ${CONFIG_KEYS.join(', ')}`);
     const check = validateConfigPatch({ [key]: val });
     if (!check.valid) throw new CliError(check.errors.join('; '));
@@ -383,7 +422,36 @@ function handleConfig(opts) {
     console.log(JSON.stringify({ ok: true, ...res }, null, 2));
     return;
   }
-  throw new CliError(`Unknown config subcommand "${sub}". Use: show | set | reset`);
+  if (sub === 'profile') {
+    const action = arg1 || 'list';
+    if (action === 'list') {
+      console.log(JSON.stringify(listProfiles(), null, 2));
+      return;
+    }
+    if (action === 'set') {
+      const profileName = arg2;
+      const [key, ...valParts] = rest;
+      if (!profileName || !key) {
+        throw new CliError('Usage: git-brief config profile set <name> <key> <value>');
+      }
+      const res = saveProfile(profileName, { [key]: valParts.join(' ') });
+      console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+      return;
+    }
+    if (action === 'use') {
+      const res = useProfile(arg2 || '');
+      console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+      return;
+    }
+    if (action === 'delete') {
+      if (!arg2) throw new CliError('Usage: git-brief config profile delete <name>');
+      const res = deleteProfile(arg2);
+      console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+      return;
+    }
+    throw new CliError(`Unknown profile action "${action}". Use: list | set | use | delete`);
+  }
+  throw new CliError(`Unknown config subcommand "${sub}". Use: show | set | reset | profile`);
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -396,9 +464,15 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(getPackageVersion());
     return;
   }
+  if (opts.unknownFlags.length > 0) {
+    throw new CliError(
+      `Unknown flag(s): ${opts.unknownFlags.join(', ')}`,
+      'Run `git-brief --help` to see all supported flags.'
+    );
+  }
 
   const repoPath = opts.repoPath || process.cwd();
-  const savedCfg = loadConfig({ repoPath });
+  const savedCfg = loadConfig({ repoPath, profile: opts.profile || '' });
 
   if (command === 'doctor') {
     await runDoctor(opts, savedCfg);
@@ -406,6 +480,90 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (command === 'config') {
     handleConfig(opts);
+    return;
+  }
+
+  if (command === 'init') {
+    const res = initWorkspace({
+      repoPath,
+      global: Boolean(opts.global),
+      channel: opts.channel || savedCfg.defaultReportChannel || 'feishu',
+      template: opts.template || savedCfg.defaultTemplate || 'daily',
+      author: opts.author !== undefined ? opts.author : 'me',
+      ticketBaseUrl: opts.ticketBaseUrl || '',
+      redactInternal: Boolean(opts.redactInternal),
+      watchDirs: opts.watchDirs || '',
+      withCi: Boolean(opts.withCi),
+    });
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    console.log(`✅ Initialized git-brief workspace config: ${res.configPath}`);
+    if (res.ciWorkflowPath) console.log(`   CI Workflow : ${res.ciWorkflowPath}`);
+    console.log(`   Cron Snippet: ${res.schedule.cronLine}`);
+    console.log(`   Next Step   : Run \`git-brief serve --open\` or \`git-brief generate --open\``);
+    return;
+  }
+
+  if (command === 'serve' || command === 'app') {
+    const port = opts.port !== undefined ? Number(opts.port) : 3845;
+    const host = opts.host || '127.0.0.1';
+    const started = await startWorkplaceServer({
+      host,
+      port,
+      repoPath,
+      profile: opts.profile || '',
+      outputDir: opts.outputDir || savedCfg.outputDir || 'out',
+      historyPath: getEffectiveHistoryPath(),
+    });
+    console.log(`🚀 git-brief Workplace Studio running at ${started.url}`);
+    console.log(`   Repo    : ${resolve(repoPath)}`);
+    console.log(`   Security: localhost-only (${started.host}) · secrets masked · live send requires confirmation`);
+    console.log(`   Press Ctrl+C to stop.`);
+    if (opts.open) openInBrowser(started.url);
+    return started;
+  }
+
+  if (command === 'history') {
+    const [sub = 'list'] = opts.positionals;
+    const historyPath = getEffectiveHistoryPath();
+    const outputDir = opts.outputDir || savedCfg.outputDir || 'out';
+
+    if (sub === 'rollup') {
+      const days = opts.days ? Number(opts.days) : 30;
+      const template = opts.template || 'exec';
+      const rolled = rollupHistory({
+        historyPath,
+        outputDir,
+        days,
+        projectName: opts.projectName || '',
+        template,
+        ticketBaseUrl: opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '',
+      });
+      if (opts.json) {
+        console.log(JSON.stringify({ ok: true, ...rolled }, null, 2));
+        return;
+      }
+      console.log(rolled.report.markdown);
+      return;
+    }
+
+    const limit = opts.limit ? Number(opts.limit) : 20;
+    const items = listHistory({ historyPath, outputDir, limit });
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, count: items.length, items }, null, 2));
+      return;
+    }
+    if (items.length === 0) {
+      console.log('No brief history found yet. Run `git-brief generate` first.');
+      return;
+    }
+    for (const item of items) {
+      console.log(
+        `${(item.timestamp || '').slice(0, 19).replace('T', ' ')}  [${item.template || 'daily'}]  ${item.projectName || 'workspace'}  (${item.commitCount || 0} commits, +${item.stats?.insertions || 0}/-${item.stats?.deletions || 0})`
+      );
+    }
     return;
   }
 
@@ -419,7 +577,15 @@ export async function main(argv = process.argv.slice(2)) {
     if (!SUPPORTED_REPORT_CHANNELS.includes(channel)) {
       throw new CliError(`Unsupported channel "${channel}". Valid: ${SUPPORTED_REPORT_CHANNELS.join(', ')}`);
     }
-    const since = opts.since || (period === 'weekly' || template === 'weekly' ? '7 days ago' : '24 hours ago');
+    const since =
+      opts.since ||
+      (template === 'perf'
+        ? 'this-quarter'
+        : template === 'release'
+          ? 'last-tag'
+          : period === 'weekly' || template === 'weekly'
+            ? '7 days ago'
+            : '24 hours ago');
     const rawContext = collectCliContext(opts, savedCfg, { repoPath, since });
     const { context, title, aiSummary } = await maybeEnrichWithAI({ opts, savedCfg, context: rawContext, repoPath, since });
     const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
@@ -428,13 +594,45 @@ export async function main(argv = process.argv.slice(2)) {
       channel,
       endpoint: opts.endpoint || savedCfg.reportEndpoint || undefined,
       token: opts.token || savedCfg.reportToken || undefined,
+      secret: opts.secret || savedCfg.reportSecret || undefined,
       groupId: opts.groupId || savedCfg.qqGroupId || undefined,
       userId: opts.userId || savedCfg.qqUserId || undefined,
       report,
       plainWebhook: Boolean(opts.plainWebhook),
       dryRun: opts.dryRun !== false,
     });
-    console.log(JSON.stringify({ ...result, template, authorFilter: context.authorFilter || '', tickets: context.tickets || [], ...(aiSummary ? { aiSummary } : {}) }, null, 2));
+    if (opts.dryRun === false && result.ok) {
+      recordHistoryEntry(
+        {
+          type: 'dispatch',
+          projectName: context.projectName,
+          branch: context.branch,
+          template,
+          channel,
+          authorFilter: context.authorFilter,
+          rangeLabel: context.rangeLabel,
+          stats: context.stats,
+          commitCount: (context.commits || []).length,
+          tickets: context.tickets,
+          highlights: context.highlights,
+          dryRun: false,
+        },
+        { historyPath: getEffectiveHistoryPath() }
+      );
+    }
+    console.log(
+      JSON.stringify(
+        {
+          ...result,
+          template,
+          authorFilter: context.authorFilter || '',
+          tickets: context.tickets || [],
+          ...(aiSummary ? { aiSummary } : {}),
+        },
+        null,
+        2
+      )
+    );
     return;
   }
 
@@ -463,9 +661,8 @@ export async function main(argv = process.argv.slice(2)) {
     const triage = reviewAndClassifyFeedback(collected.items);
     const outDir = opts.outputDir || join(savedCfg.outputDir || 'out', 'feedback');
     const written = writeFeedbackBundle(triage, {
-      projectName: opts.projectName || gitCtx.projectName || 'Project',
-      since,
-      githubRepo: inferredRepo,
+      projectName: gitCtx.projectName,
+      repo: inferredRepo,
       outputDir: outDir,
     });
 
@@ -478,6 +675,7 @@ export async function main(argv = process.argv.slice(2)) {
         channel: opts.channel,
         endpoint: opts.endpoint || savedCfg.reportEndpoint || undefined,
         token: opts.token || savedCfg.reportToken || undefined,
+        secret: opts.secret || savedCfg.reportSecret || undefined,
         groupId: opts.groupId || savedCfg.qqGroupId || undefined,
         userId: opts.userId || savedCfg.qqUserId || undefined,
         report: written.report,
@@ -487,16 +685,17 @@ export async function main(argv = process.argv.slice(2)) {
 
     let issueResult = null;
     if (opts.createIssues) {
-      issueResult = createGitHubIssuesFromDrafts({
-        drafts: written.issueDrafts,
+      issueResult = createGitHubIssuesFromDrafts(written.issueDrafts, {
         repo: inferredRepo,
-        dryRun: opts.dryRun !== false,
+        repoPath,
         ghBin: savedCfg.ghBin || 'gh',
+        dryRun: opts.dryRun !== false,
       });
     }
 
     const payload = {
       ok: true,
+      projectName: gitCtx.projectName,
       since,
       checkedSources: collected.checkedSources,
       sourceErrors: collected.sourceErrors,
@@ -547,25 +746,69 @@ export async function main(argv = process.argv.slice(2)) {
       const seeds = loadNextDevlogSeeds(opts.fromFeedback);
       if (seeds.length > 0) opts.nextSteps = [...opts.nextSteps, ...seeds];
     }
-    const since = opts.since || '24 hours ago';
+    const template = opts.template || savedCfg.defaultTemplate || 'daily';
+    if (!SUPPORTED_REPORT_TEMPLATES.includes(template)) {
+      throw new CliError(`Unsupported template "${template}". Valid: ${SUPPORTED_REPORT_TEMPLATES.join(', ')}`);
+    }
+    const since =
+      opts.since ||
+      (template === 'perf'
+        ? 'this-quarter'
+        : template === 'release'
+          ? 'last-tag'
+          : template === 'weekly'
+            ? '7 days ago'
+            : '24 hours ago');
     const rawContext = collectCliContext(opts, savedCfg, { repoPath, since });
     const { context, title, aiSummary } = await maybeEnrichWithAI({ opts, savedCfg, context: rawContext, repoPath, since });
     const brief = formatExecutiveBrief(context, { title });
 
     if (command === 'generate') {
       const outputDir = opts.outputDir || savedCfg.outputDir || 'out';
-      const template = opts.template || savedCfg.defaultTemplate || 'daily';
       const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
       const { bundleDir, files } = writeBriefBundle(context, brief, { outputDir, template, ticketBaseUrl });
+      recordHistoryEntry(
+        {
+          type: 'generate',
+          projectName: context.projectName,
+          branch: context.branch,
+          template,
+          authorFilter: context.authorFilter,
+          rangeLabel: context.rangeLabel,
+          stats: context.stats,
+          commitCount: (context.commits || []).length,
+          tickets: context.tickets,
+          highlights: context.highlights,
+          pitfalls: context.pitfalls,
+          nextSteps: context.nextSteps,
+          bundleDir,
+        },
+        { historyPath: getEffectiveHistoryPath() }
+      );
       const opened = opts.open ? openInBrowser(files.preview).ok : false;
       if (opts.json) {
-        console.log(JSON.stringify({ ok: true, projectName: context.projectName, branch: context.branch, authorFilter: context.authorFilter || '', tickets: context.tickets || [], template, commits: context.commits.length, stats: context.stats, bundleDir, files, opened, ...(aiSummary ? { aiSummary } : {}) }, null, 2));
+        console.log(
+          JSON.stringify(
+            {
+              ok: true,
+              bundleDir,
+              files,
+              meta: brief.meta,
+              analytics: context.analytics,
+              opened,
+              ...(aiSummary ? { aiSummary } : {}),
+            },
+            null,
+            2
+          )
+        );
         return;
       }
       console.log(`✅ Executive brief generated: ${bundleDir}`);
-      console.log(`   Preview UI : ${files.preview}`);
-      console.log(`   Work Daily : ${files.workDailyMd}`);
-      console.log(`   KPI Deck   : 4 slides (1080×1440) + 16:9 card`);
+      console.log(`   Preview   : ${files.preview}${opened ? ' (opened)' : ''}`);
+      console.log(`   Work MD   : ${files.workDailyMd}`);
+      console.log(`   CSV Export: ${files.commitsCsv}`);
+      console.log(`   KPI Deck  : ${files.slides.length} slides (1080×1440) + 16:9 card`);
       return;
     }
 
@@ -573,9 +816,9 @@ export async function main(argv = process.argv.slice(2)) {
     const result = publishToGitHub({
       mode,
       repoPath,
-      repo: opts.ghRepo,
-      tag: opts.tag,
-      title: brief.platforms.github.title,
+      repo: opts.ghRepo || undefined,
+      tag: opts.tag || undefined,
+      title: brief.meta.title,
       body: brief.platforms.github.content,
       dryRun: opts.dryRun !== false,
       ghBin: savedCfg.ghBin || 'gh',
@@ -584,22 +827,21 @@ export async function main(argv = process.argv.slice(2)) {
     return;
   }
 
-  throw new CliError(`Unknown command: "${command}".`, 'git-brief --help');
+  throw new CliError(`Unknown command "${command}".`, 'Run `git-brief --help` to see available commands.');
 }
 
-function isDirect() {
-  if (!process.argv[1]) return false;
+const isMain = (() => {
   try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
   } catch {
-    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+    return false;
   }
-}
+})();
 
-if (isDirect()) {
+if (isMain) {
   main().catch((err) => {
-    console.error(`❌ ${err?.message || String(err)}`);
-    if (err?.hint) console.error(`💡 ${err.hint}`);
+    console.error(`Error: ${err.message}`);
+    if (err.hint) console.error(`Hint: ${err.hint}`);
     process.exitCode = 1;
   });
 }

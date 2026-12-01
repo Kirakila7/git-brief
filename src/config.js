@@ -31,10 +31,12 @@ export const DEFAULT_CONFIG = {
   watchDirs: '',
   watchRepos: '',
   blueskyHandle: '',
+  activeProfile: '',
 };
 
 export const SECRET_CONFIG_KEYS = [
   'reportToken',
+  'reportSecret',
   'aiApiKey',
   'devtoApiKey',
   'blueskyAppPassword',
@@ -45,6 +47,8 @@ export const CONFIG_KEYS = [
   ...SECRET_CONFIG_KEYS,
   'ghBin',
 ];
+
+const PROFILE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/;
 
 export function getLocalConfigPath(repoPath = process.cwd()) {
   return resolve(repoPath, LOCAL_CONFIG_FILENAME);
@@ -73,7 +77,24 @@ export function maskConfigSecrets(config = {}) {
       masked[key] = maskSecretValue(masked[key]);
     }
   }
+  if (masked.profiles && typeof masked.profiles === 'object') {
+    const cleanProfiles = {};
+    for (const [name, pCfg] of Object.entries(masked.profiles)) {
+      cleanProfiles[name] = maskConfigSecrets(pCfg || {});
+    }
+    masked.profiles = cleanProfiles;
+  }
   return masked;
+}
+
+export function validateProfileName(name) {
+  const clean = String(name || '').trim();
+  if (!PROFILE_NAME_RE.test(clean)) {
+    throw new Error(
+      `Invalid profile name "${name}". Use 1-32 alphanumeric, dash, or underscore characters (e.g. "work", "oss").`
+    );
+  }
+  return clean;
 }
 
 export function validateConfigPatch(patch = {}) {
@@ -156,25 +177,43 @@ export function validateConfigPatch(patch = {}) {
 export function loadConfig({
   globalPath = DEFAULT_CONFIG_PATH,
   repoPath = process.cwd(),
+  profile = '',
 } = {}) {
   const globalCfg = safeReadJson(globalPath);
   const localCfg = safeReadJson(getLocalConfigPath(repoPath));
+  const { profiles = {}, ...globalBase } = globalCfg;
+  const chosenProfile = String(profile || localCfg.activeProfile || globalBase.activeProfile || '').trim();
+  const profileOverlay =
+    chosenProfile && profiles && typeof profiles[chosenProfile] === 'object'
+      ? profiles[chosenProfile]
+      : {};
+
   return {
     ...DEFAULT_CONFIG,
-    ...globalCfg,
+    ...globalBase,
+    ...profileOverlay,
     ...localCfg,
+    activeProfile: chosenProfile,
   };
 }
 
 export function inspectConfig({
   globalPath = DEFAULT_CONFIG_PATH,
   repoPath = process.cwd(),
+  profile = '',
 } = {}) {
   const localPath = getLocalConfigPath(repoPath);
-  const config = loadConfig({ globalPath, repoPath });
+  const rawGlobal = safeReadJson(globalPath);
+  const config = loadConfig({ globalPath, repoPath, profile });
+  const profileNames =
+    rawGlobal.profiles && typeof rawGlobal.profiles === 'object'
+      ? Object.keys(rawGlobal.profiles).sort()
+      : [];
   return {
     config,
     maskedConfig: maskConfigSecrets(config),
+    profiles: profileNames,
+    activeProfile: config.activeProfile || '',
     sources: {
       globalPath,
       globalExists: Boolean(globalPath && existsSync(globalPath)),
@@ -203,6 +242,75 @@ export function saveConfig(
   mkdirSync(dirname(targetPath), { recursive: true });
   writeFileSync(targetPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
   return { configPath: targetPath, local: Boolean(local && !configPath), config: next };
+}
+
+export function listProfiles({ globalPath = DEFAULT_CONFIG_PATH } = {}) {
+  const rawGlobal = safeReadJson(globalPath);
+  const profiles = rawGlobal.profiles && typeof rawGlobal.profiles === 'object' ? rawGlobal.profiles : {};
+  const activeProfile = rawGlobal.activeProfile || '';
+  return {
+    activeProfile,
+    profiles: Object.entries(profiles)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, cfg]) => ({
+        name,
+        active: name === activeProfile,
+        config: maskConfigSecrets(cfg || {}),
+      })),
+  };
+}
+
+export function saveProfile(name, patch = {}, { globalPath = DEFAULT_CONFIG_PATH, validate = true } = {}) {
+  const cleanName = validateProfileName(name);
+  let effectivePatch = patch;
+  if (validate) {
+    const check = validateConfigPatch(patch);
+    if (!check.valid) throw new Error(check.errors.join('; '));
+    effectivePatch = check.normalized;
+  }
+  const current = safeReadJson(globalPath);
+  const existingProfiles = current.profiles && typeof current.profiles === 'object' ? current.profiles : {};
+  const nextProfile = { ...(existingProfiles[cleanName] || {}), ...effectivePatch };
+  const next = {
+    ...DEFAULT_CONFIG,
+    ...current,
+    profiles: {
+      ...existingProfiles,
+      [cleanName]: nextProfile,
+    },
+  };
+  mkdirSync(dirname(globalPath), { recursive: true });
+  writeFileSync(globalPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  return { configPath: globalPath, profile: cleanName, config: maskConfigSecrets(nextProfile) };
+}
+
+export function useProfile(name = '', { globalPath = DEFAULT_CONFIG_PATH } = {}) {
+  const current = safeReadJson(globalPath);
+  const clean = String(name || '').trim();
+  if (clean) {
+    validateProfileName(clean);
+    const profiles = current.profiles && typeof current.profiles === 'object' ? current.profiles : {};
+    if (!profiles[clean]) {
+      throw new Error(`Profile "${clean}" does not exist. Create it first with \`git-brief config profile set ${clean} <key> <value>\`.`);
+    }
+  }
+  const next = { ...DEFAULT_CONFIG, ...current, activeProfile: clean };
+  mkdirSync(dirname(globalPath), { recursive: true });
+  writeFileSync(globalPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  return { configPath: globalPath, activeProfile: clean };
+}
+
+export function deleteProfile(name, { globalPath = DEFAULT_CONFIG_PATH } = {}) {
+  const clean = validateProfileName(name);
+  const current = safeReadJson(globalPath);
+  const profiles = current.profiles && typeof current.profiles === 'object' ? { ...current.profiles } : {};
+  const existed = Boolean(profiles[clean]);
+  delete profiles[clean];
+  const activeProfile = current.activeProfile === clean ? '' : current.activeProfile || '';
+  const next = { ...DEFAULT_CONFIG, ...current, activeProfile, profiles };
+  mkdirSync(dirname(globalPath), { recursive: true });
+  writeFileSync(globalPath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  return { configPath: globalPath, profile: clean, existed, activeProfile };
 }
 
 export function resetConfig({ configPath, local = false, repoPath = process.cwd() } = {}) {
