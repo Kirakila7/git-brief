@@ -1,0 +1,39 @@
+{
+  "name": "git-brief",
+  "version": "1.0.0",
+  "description": "Zero-dependency engineering daily/weekly work briefs, minimalist KPI visual cards, 6-channel team webhooks, and open-source community feedback triage.",
+  "author": {
+    "name": "Kirakila7",
+    "url": "https://github.com/Kirakila7"
+  },
+  "homepage": "https://github.com/Kirakila7/git-brief",
+  "repository": "https://github.com/Kirakila7/git-brief",
+  "license": "MIT",
+  "keywords": [
+    "codex-plugin",
+    "work-report",
+    "daily-report",
+    "feedback-triage",
+    "open-source",
+    "multi-repo",
+    "github"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Git Brief",
+    "shortDescription": "Minimalist engineering work briefs, multi-repo team reports, and open-source feedback triage",
+    "longDescription": "Zero-dependency Node.js (>=20) workflow that turns single or multi-repo git commits into clean executive daily/weekly work briefs, 1080x1440 KPI visual cards, 6-channel team webhook reports (Feishu/DingTalk/WeCom/Slack/Discord/QQ), and moderated open-source community feedback triage.",
+    "developerName": "Kirakila7",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/Kirakila7/git-brief",
+    "defaultPrompt": [
+      "Summarize today's git commits into a clean executive engineering brief and open the preview workbench"
+    ],
+    "brandColor": "#2563EB"
+  }
+}

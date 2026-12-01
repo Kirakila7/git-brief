@@ -1,0 +1,18 @@
+{
+  "name": "git-brief",
+  "displayName": "Git Brief",
+  "version": "1.0.0",
+  "description": "Minimalist zero-dependency engineering daily/weekly work briefs, KPI visual report cards, 6-channel team webhooks, and open-source community feedback triage loop at zero extra LLM API cost.",
+  "author": {
+    "name": "Kirakila7",
+    "url": "https://github.com/Kirakila7"
+  },
+  "homepage": "https://github.com/Kirakila7/git-brief",
+  "repository": "https://github.com/Kirakila7/git-brief",
+  "license": "MIT",
+  "suggestedPrompts": [
+    "Generate today's executive work brief & 4-slide KPI report from git commits / 生成今天的极简商务工作日报与 4 图简报",
+    "Aggregate all active repos under my workspace into a Feishu/Slack daily report / 汇总多个仓库提交生成团队日报",
+    "Collect, moderate, and classify open-source community feedback from GitHub, Reddit, Dev.to, and Bluesky / 收集并审查分类开源社区反馈意见"
+  ]
+}

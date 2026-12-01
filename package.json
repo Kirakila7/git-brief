@@ -1,0 +1,51 @@
+{
+  "name": "git-brief",
+  "version": "1.0.0",
+  "description": "Zero-dependency engineering daily/weekly work briefs, minimalist KPI visual reports, 6-channel team webhooks, and open-source community feedback triage loop.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "git-brief": "./src/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kirakila7/git-brief.git"
+  },
+  "files": [
+    "src",
+    "skills",
+    "plugin.json",
+    ".codex-plugin",
+    "gemini-extension.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "generate": "node src/cli.js generate"
+  },
+  "keywords": [
+    "git-brief",
+    "work-report",
+    "daily-report",
+    "weekly-report",
+    "build-in-public",
+    "feedback-triage",
+    "open-source",
+    "multi-repo",
+    "agent-skill",
+    "antigravity-plugin",
+    "codex-plugin",
+    "gemini-cli-extension",
+    "feishu",
+    "slack",
+    "dingtalk"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

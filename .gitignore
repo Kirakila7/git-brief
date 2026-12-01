@@ -1,0 +1,7 @@
+node_modules/
+out/
+.DS_Store
+.git-brief.json
+.git-brief-posts.json
+*.tgz
+*.log
