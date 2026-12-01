@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { SUPPORTED_REPORT_CHANNELS } from './work-report.js';
+import { SUPPORTED_REPORT_CHANNELS, SUPPORTED_REPORT_TEMPLATES } from './work-report.js';
 
 export const SUPPORTED_AI_PROVIDERS = [
   'auto',
@@ -21,6 +21,10 @@ export const DEFAULT_CONFIG = {
   aiModel: '',
   aiEndpoint: '',
   defaultReportChannel: 'feishu',
+  defaultTemplate: 'daily',
+  defaultAuthor: '',
+  ticketBaseUrl: '',
+  redactInternal: false,
   reportEndpoint: '',
   qqGroupId: '',
   qqUserId: '',
@@ -92,6 +96,22 @@ export function validateConfigPatch(patch = {}) {
         continue;
       }
       normalized[key] = value;
+      continue;
+    }
+
+    if (key === 'defaultTemplate') {
+      if (!SUPPORTED_REPORT_TEMPLATES.includes(value)) {
+        errors.push(
+          `Invalid defaultTemplate "${value}". Valid templates: ${SUPPORTED_REPORT_TEMPLATES.join(', ')}`
+        );
+        continue;
+      }
+      normalized[key] = value;
+      continue;
+    }
+
+    if (key === 'redactInternal') {
+      normalized[key] = value === true || value === 'true' || value === '1';
       continue;
     }
 

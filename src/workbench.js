@@ -16,14 +16,20 @@ function escapeHtml(str = '') {
     .replace(/"/g, '&quot;');
 }
 
-export function buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workReport) {
+export function buildExecutiveWorkbenchHtml(
+  brief,
+  slides,
+  horizontalSvg,
+  workReport,
+  { standupReport, execReport } = {}
+) {
   const slideCards = slides
     .map(
       (s, idx) => `
       <article class="card">
         <div class="card-head">
           <h3>${escapeHtml(s.label)}</h3>
-          <button type="button" class="btn-secondary" onclick="downloadPng('svg-slide-${idx}', 'brief-slide-${idx + 1}', 1080, 1440)">Export PNG</button>
+          <button type="button" class="btn-secondary no-print" onclick="downloadPng('svg-slide-${idx}', 'brief-slide-${idx + 1}', 1080, 1440)">Export PNG</button>
         </div>
         <div class="svg-wrap" id="svg-slide-${idx}">${s.svg}</div>
       </article>`
@@ -32,7 +38,10 @@ export function buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workRe
 
   const copyBlocks = [
     { id: 'work-md', label: 'Team Work Report (Markdown · Feishu / DingTalk / Slack)', text: workReport.markdown },
-    { id: 'work-plain', label: 'Team Work Report (Plain Text · WeCom / QQ / Email)', text: workReport.qqText },
+    ...(standupReport ? [{ id: 'work-standup', label: '30-Second Standup (站会速报)', text: standupReport.qqText }] : []),
+    ...(execReport ? [{ id: 'work-exec', label: 'Executive / PM Summary (老板与业务视角)', text: execReport.markdown }] : []),
+    { id: 'work-plain', label: 'Team Work Report (Plain Text · WeCom / QQ)', text: workReport.qqText },
+    ...(workReport.emailHtml ? [{ id: 'work-email', label: 'Email HTML Snippet (Gmail / Outlook)', text: workReport.emailHtml }] : []),
     { id: 'github', label: 'GitHub Release / DEVLOG.md', text: brief.platforms.github.content },
     { id: 'linkedin', label: 'LinkedIn Engineering Update', text: brief.platforms.linkedin.content },
     { id: 'devto', label: 'Dev.to Article (YAML Frontmatter)', text: brief.platforms.devto.content },
@@ -125,6 +134,13 @@ export function buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workRe
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5;
       color: #0F172A; background: #F8FAFC; resize: vertical;
     }
+    @media print {
+      header .tabs, .no-print, .actions, button { display: none !important; }
+      body { background: #FFF; }
+      header { position: static; border-bottom: 2px solid #0F172A; }
+      .section.hidden { display: block !important; }
+      .card { break-inside: avoid; box-shadow: none; border: 1px solid #CBD5E1; }
+    }
   </style>
 </head>
 <body>
@@ -137,10 +153,11 @@ export function buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workRe
         </div>
         <div class="meta">${escapeHtml(brief.meta.statsLine)} · Minimalist Executive Workbench</div>
       </div>
-      <nav class="tabs">
+      <nav class="tabs no-print">
         <button type="button" class="tab-btn active" data-tab="visuals" onclick="switchTab('visuals')">KPI Brief Cards</button>
         <button type="button" class="tab-btn" data-tab="copy" onclick="switchTab('copy')">Reports &amp; Copy</button>
         <button type="button" class="tab-btn" data-tab="all" onclick="switchTab('all')">Show All</button>
+        <button type="button" class="btn-secondary" onclick="window.print()">Print / PDF</button>
       </nav>
     </div>
   </header>
@@ -232,7 +249,11 @@ export function buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workRe
 `;
 }
 
-export function writeBriefBundle(context, brief, { outputDir = 'out' } = {}) {
+export function writeBriefBundle(
+  context,
+  brief,
+  { outputDir = 'out', template = 'daily', ticketBaseUrl = '' } = {}
+) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const safeName = context.projectName
     .split('/')
@@ -241,11 +262,16 @@ export function writeBriefBundle(context, brief, { outputDir = 'out' } = {}) {
   const bundleDir = resolve(outputDir, `${stamp}-${safeName}`);
   mkdirSync(bundleDir, { recursive: true });
 
-  const workReport = formatWorkReport(context, { period: 'daily' });
+  const workReport = formatWorkReport(context, { period: template === 'weekly' ? 'weekly' : 'daily', template, ticketBaseUrl });
+  const standupReport = formatWorkReport(context, { template: 'standup', ticketBaseUrl });
+  const execReport = formatWorkReport(context, { template: 'exec', ticketBaseUrl });
   const slides = renderExecutiveDeckSvg(context, brief);
   const verticalSvg = renderExecutiveCoverSvg(context, brief);
   const horizontalSvg = renderExecutiveHorizontalSvg(context, brief);
-  const previewHtml = buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workReport);
+  const previewHtml = buildExecutiveWorkbenchHtml(brief, slides, horizontalSvg, workReport, {
+    standupReport,
+    execReport,
+  });
 
   const slideFiles = slides.map((s) => {
     const filePath = join(bundleDir, `${s.id}.svg`);
@@ -262,6 +288,9 @@ export function writeBriefBundle(context, brief, { outputDir = 'out' } = {}) {
     devto: join(bundleDir, 'devto.md'),
     workDailyMd: join(bundleDir, 'work-daily.md'),
     workDailyPlain: join(bundleDir, 'work-daily-plain.txt'),
+    workStandupMd: join(bundleDir, 'work-standup.md'),
+    workExecMd: join(bundleDir, 'work-exec.md'),
+    workEmailHtml: join(bundleDir, 'work-email.html'),
     cardVertical: join(bundleDir, 'card-vertical.svg'),
     cardHorizontal: join(bundleDir, 'card-horizontal.svg'),
     slides: slideFiles,
@@ -277,12 +306,15 @@ export function writeBriefBundle(context, brief, { outputDir = 'out' } = {}) {
   writeFileSync(files.devto, brief.platforms.devto.content + '\n', 'utf8');
   writeFileSync(files.workDailyMd, workReport.markdown + '\n', 'utf8');
   writeFileSync(files.workDailyPlain, workReport.qqText + '\n', 'utf8');
+  writeFileSync(files.workStandupMd, standupReport.markdown + '\n', 'utf8');
+  writeFileSync(files.workExecMd, execReport.markdown + '\n', 'utf8');
+  writeFileSync(files.workEmailHtml, workReport.emailHtml + '\n', 'utf8');
   writeFileSync(files.cardVertical, verticalSvg, 'utf8');
   writeFileSync(files.cardHorizontal, horizontalSvg, 'utf8');
   writeFileSync(files.preview, previewHtml, 'utf8');
   writeFileSync(
     files.manifest,
-    JSON.stringify({ context, formatted: brief, workReport, files }, null, 2) + '\n',
+    JSON.stringify({ context, formatted: brief, workReport, standupReport, execReport, files }, null, 2) + '\n',
     'utf8'
   );
 

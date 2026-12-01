@@ -1,6 +1,6 @@
 {
   "name": "git-brief",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Minimalist zero-dependency engineering daily/weekly work briefs, KPI report cards, 6-channel team webhooks, and open-source community feedback triage.",
   "contextFileName": "skills/git-brief/SKILL.md"
 }

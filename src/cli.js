@@ -17,6 +17,7 @@ import {
   formatWorkReport,
   sendWorkReport,
   SUPPORTED_REPORT_CHANNELS,
+  SUPPORTED_REPORT_TEMPLATES,
 } from './work-report.js';
 import {
   collectFeedbackFromSources,
@@ -69,6 +70,9 @@ const VALUE_FLAGS = new Map([
   ['--app-password', 'appPassword'],
   ['--from-feedback', 'fromFeedback'],
   ['--register-url', 'registerUrl'],
+  ['--author', 'author'],
+  ['--template', 'template'],
+  ['--ticket-base-url', 'ticketBaseUrl'],
 ]);
 
 const ARRAY_FLAGS = new Map([
@@ -86,6 +90,8 @@ const BOOLEAN_FLAGS = new Map([
   ['--all-watched', 'allWatched'],
   ['--published', 'published'],
   ['--create-issues', 'createIssues'],
+  ['--redact-internal', 'redactInternal'],
+  ['--plain-webhook', 'plainWebhook'],
   ['--execute', 'execute'],
   ['--open', 'open'],
   ['--local', 'local'],
@@ -219,8 +225,8 @@ function getHelpText() {
 Minimalist zero-dependency engineering work briefs, KPI visual cards, 6-channel team reports & open-source feedback triage loop.
 
 Usage:
-  git-brief [generate] [--repo <path>] [--scan-dir <path>] [--repos <paths>] [--all-watched] [--since <window>] [--from-feedback <dir>] [--ai] [--open] [--json]
-  git-brief send-report [--channel feishu|dingtalk|wecom|slack|discord|qq_onebot] [--period daily|weekly] [--scan-dir <path>] [--all-watched] [--ai] [--execute]
+  git-brief [generate] [--repo <path>] [--author me|<name>] [--template daily|weekly|standup|exec] [--ticket-base-url <url>] [--redact-internal] [--scan-dir <path>] [--all-watched] [--since <window>] [--from-feedback <dir>] [--ai] [--open] [--json]
+  git-brief send-report [--channel feishu|dingtalk|wecom|slack|discord|qq_onebot] [--period daily|weekly] [--template daily|weekly|standup|exec] [--author me|<name>] [--ticket-base-url <url>] [--redact-internal] [--plain-webhook] [--scan-dir <path>] [--all-watched] [--ai] [--execute]
   git-brief feedback [--gh-repo <owner/repo>] [--url <reddit|devto|bluesky>] [--import <file>] [--register-url <url>] [--since <window>] [--channel <ch>] [--create-issues] [--execute]
   git-brief publish-github [--mode devlog_file|release] [--tag <tag>] [--gh-repo <owner/repo>] [--execute]
   git-brief publish-global --platform devto|bluesky|x|reddit|linkedin [--bundle <dir>] [--published] [--execute]
@@ -228,15 +234,17 @@ Usage:
   git-brief doctor [--repo <path>] [--json]
 
 Examples:
-  git-brief generate --open
-  git-brief generate --scan-dir ~/workspace --since "24 hours ago" --open
-  git-brief send-report --channel feishu --period daily
+  git-brief generate --author me --open
+  git-brief send-report --author me --template standup --channel feishu
+  git-brief send-report --template exec --period weekly --ticket-base-url https://jira.company.com/browse/ --channel slack
   git-brief feedback --gh-repo owner/repo --channel slack --create-issues
   git-brief generate --from-feedback out/feedback/<dir> --open
 `;
 }
 
 function collectCliContext(opts, savedCfg, { repoPath, since }) {
+  const author = opts.author !== undefined ? opts.author : savedCfg.defaultAuthor || '';
+  const redactInternal = Boolean(opts.redactInternal || savedCfg.redactInternal);
   const scanDirs = [
     ...normalizePathList(opts.scanDirs),
     ...(opts.allWatched ? normalizePathList(savedCfg.watchDirs) : []),
@@ -251,6 +259,8 @@ function collectCliContext(opts, savedCfg, { repoPath, since }) {
       repos: explicitRepos,
       maxDepth: opts.maxDepth ? Number(opts.maxDepth) : 2,
       since,
+      author,
+      redactInternal,
       projectName: opts.projectName,
       highlights: opts.highlights,
       pitfalls: opts.pitfalls,
@@ -261,6 +271,8 @@ function collectCliContext(opts, savedCfg, { repoPath, since }) {
     repoPath,
     projectName: opts.projectName,
     since,
+    author,
+    redactInternal,
     highlights: opts.highlights,
     pitfalls: opts.pitfalls,
     nextSteps: opts.nextSteps,
@@ -399,14 +411,19 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (command === 'send-report') {
     const period = opts.period === 'weekly' ? 'weekly' : 'daily';
+    const template = opts.template || (opts.period === 'weekly' ? 'weekly' : savedCfg.defaultTemplate || 'daily');
+    if (!SUPPORTED_REPORT_TEMPLATES.includes(template)) {
+      throw new CliError(`Unsupported template "${template}". Valid: ${SUPPORTED_REPORT_TEMPLATES.join(', ')}`);
+    }
     const channel = opts.channel || savedCfg.defaultReportChannel || 'feishu';
     if (!SUPPORTED_REPORT_CHANNELS.includes(channel)) {
       throw new CliError(`Unsupported channel "${channel}". Valid: ${SUPPORTED_REPORT_CHANNELS.join(', ')}`);
     }
-    const since = opts.since || (period === 'weekly' ? '7 days ago' : '24 hours ago');
+    const since = opts.since || (period === 'weekly' || template === 'weekly' ? '7 days ago' : '24 hours ago');
     const rawContext = collectCliContext(opts, savedCfg, { repoPath, since });
     const { context, title, aiSummary } = await maybeEnrichWithAI({ opts, savedCfg, context: rawContext, repoPath, since });
-    const report = formatWorkReport(context, { period, title });
+    const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
+    const report = formatWorkReport(context, { period, template, title, ticketBaseUrl });
     const result = await sendWorkReport({
       channel,
       endpoint: opts.endpoint || savedCfg.reportEndpoint || undefined,
@@ -414,9 +431,10 @@ export async function main(argv = process.argv.slice(2)) {
       groupId: opts.groupId || savedCfg.qqGroupId || undefined,
       userId: opts.userId || savedCfg.qqUserId || undefined,
       report,
+      plainWebhook: Boolean(opts.plainWebhook),
       dryRun: opts.dryRun !== false,
     });
-    console.log(JSON.stringify({ ...result, ...(aiSummary ? { aiSummary } : {}) }, null, 2));
+    console.log(JSON.stringify({ ...result, template, authorFilter: context.authorFilter || '', tickets: context.tickets || [], ...(aiSummary ? { aiSummary } : {}) }, null, 2));
     return;
   }
 
@@ -536,10 +554,12 @@ export async function main(argv = process.argv.slice(2)) {
 
     if (command === 'generate') {
       const outputDir = opts.outputDir || savedCfg.outputDir || 'out';
-      const { bundleDir, files } = writeBriefBundle(context, brief, { outputDir });
+      const template = opts.template || savedCfg.defaultTemplate || 'daily';
+      const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
+      const { bundleDir, files } = writeBriefBundle(context, brief, { outputDir, template, ticketBaseUrl });
       const opened = opts.open ? openInBrowser(files.preview).ok : false;
       if (opts.json) {
-        console.log(JSON.stringify({ ok: true, projectName: context.projectName, branch: context.branch, commits: context.commits.length, stats: context.stats, bundleDir, files, opened, ...(aiSummary ? { aiSummary } : {}) }, null, 2));
+        console.log(JSON.stringify({ ok: true, projectName: context.projectName, branch: context.branch, authorFilter: context.authorFilter || '', tickets: context.tickets || [], template, commits: context.commits.length, stats: context.stats, bundleDir, files, opened, ...(aiSummary ? { aiSummary } : {}) }, null, 2));
         return;
       }
       console.log(`✅ Executive brief generated: ${bundleDir}`);

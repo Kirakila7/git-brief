@@ -2,7 +2,10 @@ export {
   collectGitContext,
   collectMultiRepoContext,
   discoverGitRepos,
+  extractTickets,
   normalizePathList,
+  redactInternalText,
+  resolveGitAuthor,
 } from './git-context.js';
 export { formatExecutiveBrief } from './brief-formatter.js';
 export {
@@ -17,9 +20,12 @@ export {
   writeBriefBundle,
 } from './workbench.js';
 export {
+  categorizeCommits,
   formatWorkReport,
+  linkifyTickets,
   sendWorkReport,
   SUPPORTED_REPORT_CHANNELS,
+  SUPPORTED_REPORT_TEMPLATES,
 } from './work-report.js';
 export {
   buildGitHubIssueDrafts,
