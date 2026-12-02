@@ -15,9 +15,12 @@ import { publishToGitHub, writeBriefBundle } from './workbench.js';
 import { publishGlobalPlatform, SUPPORTED_GLOBAL_PLATFORMS } from './global-publisher.js';
 import {
   formatWorkReport,
+  resolveWorkplacePreset,
   sendWorkReport,
   SUPPORTED_REPORT_CHANNELS,
+  SUPPORTED_REPORT_LANGUAGES,
   SUPPORTED_REPORT_TEMPLATES,
+  WORKPLACE_PRESETS,
 } from './work-report.js';
 import {
   collectFeedbackFromSources,
@@ -87,6 +90,8 @@ const VALUE_FLAGS = new Map([
   ['--register-url', 'registerUrl'],
   ['--author', 'author'],
   ['--template', 'template'],
+  ['--lang', 'lang'],
+  ['--preset', 'preset'],
   ['--ticket-base-url', 'ticketBaseUrl'],
   ['--profile', 'profile'],
   ['--port', 'port'],
@@ -271,6 +276,24 @@ Examples:
   git-brief generate --template release --range last-tag --open
   git-brief history rollup --days 30 --template exec
 `;
+}
+
+function applyPresetToOpts(opts) {
+  if (!opts.preset) return opts;
+  const preset = resolveWorkplacePreset(opts.preset);
+  if (!preset) {
+    throw new CliError(
+      `Unsupported preset "${opts.preset}". Valid presets: ${WORKPLACE_PRESETS.map((p) => p.id).join(', ')}`
+    );
+  }
+  return {
+    ...opts,
+    template: opts.template || preset.template,
+    rangePreset: opts.rangePreset || preset.rangePreset,
+    since: opts.since || preset.since,
+    author: opts.author !== undefined ? opts.author : preset.author,
+    redactInternal: Boolean(opts.redactInternal || preset.redactInternal),
+  };
 }
 
 function collectCliContext(opts, savedCfg, { repoPath, since }) {
@@ -568,17 +591,22 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   if (command === 'send-report') {
-    const period = opts.period === 'weekly' ? 'weekly' : 'daily';
-    const template = opts.template || (opts.period === 'weekly' ? 'weekly' : savedCfg.defaultTemplate || 'daily');
+    const effOpts = applyPresetToOpts(opts);
+    const lang = String(effOpts.lang || savedCfg.defaultLang || 'zh').toLowerCase();
+    if (!SUPPORTED_REPORT_LANGUAGES.includes(lang)) {
+      throw new CliError(`Unsupported language "${lang}". Valid: ${SUPPORTED_REPORT_LANGUAGES.join(', ')}`);
+    }
+    const period = effOpts.period === 'weekly' ? 'weekly' : 'daily';
+    const template = effOpts.template || (effOpts.period === 'weekly' ? 'weekly' : savedCfg.defaultTemplate || 'daily');
     if (!SUPPORTED_REPORT_TEMPLATES.includes(template)) {
       throw new CliError(`Unsupported template "${template}". Valid: ${SUPPORTED_REPORT_TEMPLATES.join(', ')}`);
     }
-    const channel = opts.channel || savedCfg.defaultReportChannel || 'feishu';
+    const channel = effOpts.channel || savedCfg.defaultReportChannel || 'feishu';
     if (!SUPPORTED_REPORT_CHANNELS.includes(channel)) {
       throw new CliError(`Unsupported channel "${channel}". Valid: ${SUPPORTED_REPORT_CHANNELS.join(', ')}`);
     }
     const since =
-      opts.since ||
+      effOpts.since ||
       (template === 'perf'
         ? 'this-quarter'
         : template === 'release'
@@ -586,10 +614,10 @@ export async function main(argv = process.argv.slice(2)) {
           : period === 'weekly' || template === 'weekly'
             ? '7 days ago'
             : '24 hours ago');
-    const rawContext = collectCliContext(opts, savedCfg, { repoPath, since });
-    const { context, title, aiSummary } = await maybeEnrichWithAI({ opts, savedCfg, context: rawContext, repoPath, since });
-    const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
-    const report = formatWorkReport(context, { period, template, title, ticketBaseUrl });
+    const rawContext = collectCliContext(effOpts, savedCfg, { repoPath, since });
+    const { context, title, aiSummary } = await maybeEnrichWithAI({ opts: effOpts, savedCfg, context: rawContext, repoPath, since });
+    const ticketBaseUrl = effOpts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
+    const report = formatWorkReport(context, { period, template, title, ticketBaseUrl, lang });
     const result = await sendWorkReport({
       channel,
       endpoint: opts.endpoint || savedCfg.reportEndpoint || undefined,
@@ -742,16 +770,21 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   if (command === 'generate' || command === 'publish-github') {
-    if (opts.fromFeedback) {
-      const seeds = loadNextDevlogSeeds(opts.fromFeedback);
-      if (seeds.length > 0) opts.nextSteps = [...opts.nextSteps, ...seeds];
+    const effOpts = applyPresetToOpts(opts);
+    const lang = String(effOpts.lang || savedCfg.defaultLang || 'zh').toLowerCase();
+    if (!SUPPORTED_REPORT_LANGUAGES.includes(lang)) {
+      throw new CliError(`Unsupported language "${lang}". Valid: ${SUPPORTED_REPORT_LANGUAGES.join(', ')}`);
     }
-    const template = opts.template || savedCfg.defaultTemplate || 'daily';
+    if (effOpts.fromFeedback) {
+      const seeds = loadNextDevlogSeeds(effOpts.fromFeedback);
+      if (seeds.length > 0) effOpts.nextSteps = [...effOpts.nextSteps, ...seeds];
+    }
+    const template = effOpts.template || savedCfg.defaultTemplate || 'daily';
     if (!SUPPORTED_REPORT_TEMPLATES.includes(template)) {
       throw new CliError(`Unsupported template "${template}". Valid: ${SUPPORTED_REPORT_TEMPLATES.join(', ')}`);
     }
     const since =
-      opts.since ||
+      effOpts.since ||
       (template === 'perf'
         ? 'this-quarter'
         : template === 'release'
@@ -759,14 +792,14 @@ export async function main(argv = process.argv.slice(2)) {
           : template === 'weekly'
             ? '7 days ago'
             : '24 hours ago');
-    const rawContext = collectCliContext(opts, savedCfg, { repoPath, since });
-    const { context, title, aiSummary } = await maybeEnrichWithAI({ opts, savedCfg, context: rawContext, repoPath, since });
+    const rawContext = collectCliContext(effOpts, savedCfg, { repoPath, since });
+    const { context, title, aiSummary } = await maybeEnrichWithAI({ opts: effOpts, savedCfg, context: rawContext, repoPath, since });
     const brief = formatExecutiveBrief(context, { title });
 
     if (command === 'generate') {
-      const outputDir = opts.outputDir || savedCfg.outputDir || 'out';
-      const ticketBaseUrl = opts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
-      const { bundleDir, files } = writeBriefBundle(context, brief, { outputDir, template, ticketBaseUrl });
+      const outputDir = effOpts.outputDir || savedCfg.outputDir || 'out';
+      const ticketBaseUrl = effOpts.ticketBaseUrl || savedCfg.ticketBaseUrl || '';
+      const { bundleDir, files } = writeBriefBundle(context, brief, { outputDir, template, ticketBaseUrl, lang });
       recordHistoryEntry(
         {
           type: 'generate',

@@ -35,9 +35,11 @@ function rawHttpRequest({ port, method = 'GET', path = '/', headers = {}, body =
   });
 }
 
-test('workplace web app HTML compiles cleanly with zero external CDN URLs', () => {
-  const html = buildWorkplaceAppHtml({ version: '2.0.0' });
-  assert.ok(html.includes('Workplace Engineering Studio'));
+test('workplace web app HTML compiles cleanly with zero external CDN URLs, zh/en i18n, and presets', () => {
+  const html = buildWorkplaceAppHtml({ version: '2.1.0' });
+  assert.ok(html.includes('git-brief 工作台'));
+  assert.ok(html.includes('data-lang="en"'));
+  assert.ok(html.includes('晨会站会'));
   assert.equal(/https?:\/\/(?:cdn|unpkg|jsdelivr|fonts\.googleapis)/i.test(html), false, 'App must work 100% offline with no CDN dependencies');
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch);
@@ -72,14 +74,16 @@ test('local workplace web app server serves UI, APIs, masked secrets, history ro
     // 1. UI HTML
     const home = await rawHttpRequest({ port: started.port, path: '/' });
     assert.equal(home.status, 200);
-    assert.ok(home.text.includes('Workplace Engineering Studio'));
+    assert.ok(home.text.includes('git-brief 工作台'));
 
-    // 2. Meta API masks secrets
+    // 2. Meta API masks secrets & exposes presets + languages
     const metaRes = await rawHttpRequest({ port: started.port, path: '/api/meta' });
     assert.equal(metaRes.status, 200);
     const meta = JSON.parse(metaRes.text);
     assert.equal(meta.ok, true);
-    assert.equal(meta.version, '2.0.0');
+    assert.equal(meta.version, '2.1.0');
+    assert.equal(meta.presets.length, 6);
+    assert.deepEqual(meta.languages, ['zh', 'en']);
     assert.equal(meta.config.reportSecret.includes('very-secret-signing-token-9876'), false);
     assert.ok(meta.config.reportSecret.includes('***'));
 

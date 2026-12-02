@@ -300,7 +300,7 @@ export function buildExecutiveWorkbenchHtml(
 export function writeBriefBundle(
   context,
   brief,
-  { outputDir = 'out', template = 'daily', ticketBaseUrl = '' } = {}
+  { outputDir = 'out', template = 'daily', ticketBaseUrl = '', lang = 'zh' } = {}
 ) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const safeName = context.projectName
@@ -310,11 +310,11 @@ export function writeBriefBundle(
   const bundleDir = resolve(outputDir, `${stamp}-${safeName}`);
   mkdirSync(bundleDir, { recursive: true });
 
-  const workReport = formatWorkReport(context, { period: template === 'weekly' ? 'weekly' : 'daily', template, ticketBaseUrl });
-  const standupReport = formatWorkReport(context, { template: 'standup', ticketBaseUrl });
-  const execReport = formatWorkReport(context, { template: 'exec', ticketBaseUrl });
-  const releaseReport = formatWorkReport(context, { template: 'release', ticketBaseUrl });
-  const perfReport = formatWorkReport(context, { template: 'perf', ticketBaseUrl });
+  const workReport = formatWorkReport(context, { period: template === 'weekly' ? 'weekly' : 'daily', template, ticketBaseUrl, lang });
+  const standupReport = formatWorkReport(context, { template: 'standup', ticketBaseUrl, lang });
+  const execReport = formatWorkReport(context, { template: 'exec', ticketBaseUrl, lang });
+  const releaseReport = formatWorkReport(context, { template: 'release', ticketBaseUrl, lang });
+  const perfReport = formatWorkReport(context, { template: 'perf', ticketBaseUrl, lang });
   const commitsCsv = formatCommitsCsv(context);
   const slides = renderExecutiveDeckSvg(context, brief);
   const verticalSvg = renderExecutiveCoverSvg(context, brief);

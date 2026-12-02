@@ -1,7 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { SUPPORTED_REPORT_CHANNELS, SUPPORTED_REPORT_TEMPLATES } from './work-report.js';
+import {
+  SUPPORTED_REPORT_CHANNELS,
+  SUPPORTED_REPORT_LANGUAGES,
+  SUPPORTED_REPORT_TEMPLATES,
+} from './work-report.js';
 
 export const SUPPORTED_AI_PROVIDERS = [
   'auto',
@@ -22,6 +26,7 @@ export const DEFAULT_CONFIG = {
   aiEndpoint: '',
   defaultReportChannel: 'feishu',
   defaultTemplate: 'daily',
+  defaultLang: 'zh',
   defaultAuthor: '',
   ticketBaseUrl: '',
   redactInternal: false,
@@ -128,6 +133,18 @@ export function validateConfigPatch(patch = {}) {
         continue;
       }
       normalized[key] = value;
+      continue;
+    }
+
+    if (key === 'defaultLang') {
+      const cleanLang = String(value).toLowerCase();
+      if (!SUPPORTED_REPORT_LANGUAGES.includes(cleanLang)) {
+        errors.push(
+          `Invalid defaultLang "${value}". Valid languages: ${SUPPORTED_REPORT_LANGUAGES.join(', ')}`
+        );
+        continue;
+      }
+      normalized[key] = cleanLang;
       continue;
     }
 

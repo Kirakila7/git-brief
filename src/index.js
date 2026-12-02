@@ -38,9 +38,12 @@ export {
   computeFeishuSignature,
   formatWorkReport,
   linkifyTickets,
+  resolveWorkplacePreset,
   sendWorkReport,
   SUPPORTED_REPORT_CHANNELS,
+  SUPPORTED_REPORT_LANGUAGES,
   SUPPORTED_REPORT_TEMPLATES,
+  WORKPLACE_PRESETS,
 } from './work-report.js';
 export {
   buildCiWorkflowYaml,
