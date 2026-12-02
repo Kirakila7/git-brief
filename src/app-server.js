@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectAgentActivity, SUPPORTED_AGENT_SOURCES } from './agent-activity.js';
 import {
   formatCommitsCsv,
   SUPPORTED_DATE_PRESETS,
@@ -187,35 +188,53 @@ function buildContextFromPayload(payload = {}, { repoPath, savedCfg }) {
   const nextSteps = parseLinesList(payload.nextSteps);
   const scanDirs = normalizePathList(payload.scanDirs || '');
   const repos = normalizePathList(payload.repos || '');
+  const includeAgents =
+    payload.includeAgents !== undefined
+      ? Boolean(payload.includeAgents)
+      : Boolean(savedCfg.includeAgents);
+  const agentSources = payload.agentSources || savedCfg.agentSources || 'antigravity,dsh,claude,codex';
 
-  if (scanDirs.length > 0 || repos.length > 0) {
-    return collectMultiRepoContext({
-      scanDirs,
-      repos,
-      since,
-      until,
-      rangePreset,
-      author,
-      redactInternal,
-      projectName: payload.projectName || undefined,
-      highlights,
-      pitfalls,
-      nextSteps,
-    });
+  const baseCtx =
+    scanDirs.length > 0 || repos.length > 0
+      ? collectMultiRepoContext({
+          scanDirs,
+          repos,
+          since,
+          until,
+          rangePreset,
+          author,
+          redactInternal,
+          projectName: payload.projectName || undefined,
+          highlights,
+          pitfalls,
+          nextSteps,
+        })
+      : collectGitContext({
+          repoPath: payload.repoPath ? resolve(payload.repoPath) : repoPath,
+          since,
+          until,
+          rangePreset,
+          author,
+          redactInternal,
+          projectName: payload.projectName || undefined,
+          highlights,
+          pitfalls,
+          nextSteps,
+        });
+
+  if (includeAgents) {
+    return {
+      ...baseCtx,
+      agentActivity: collectAgentActivity({
+        sources: agentSources,
+        since,
+        until,
+        rangePreset,
+        redactInternal,
+      }),
+    };
   }
-
-  return collectGitContext({
-    repoPath: payload.repoPath ? resolve(payload.repoPath) : repoPath,
-    since,
-    until,
-    rangePreset,
-    author,
-    redactInternal,
-    projectName: payload.projectName || undefined,
-    highlights,
-    pitfalls,
-    nextSteps,
-  });
+  return baseCtx;
 }
 
 /**
@@ -604,6 +623,10 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
             <input type="checkbox" id="ctrl-redact" onchange="onManualControlChange()" />
             <span id="t-lbl-redact">内网脱敏</span>
           </label>
+          <label class="check-row">
+            <input type="checkbox" id="ctrl-agents" onchange="onManualControlChange()" />
+            <span id="t-lbl-agents">收集本地 AI 会话</span>
+          </label>
         </div>
 
         <div class="adv-notes-grid">
@@ -800,6 +823,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         lblScan: '多仓库目录',
         phScan: '可选，如 ~/workspace',
         lblRedact: '内网脱敏',
+        lblAgents: '收集本地 AI 会话',
         notesTitle: '补充要点（可选）',
         btnApply: '应用自定义',
         morePresets: '更多预设：',
@@ -888,6 +912,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         lblScan: 'Multi-Repo Dir',
         phScan: 'optional ~/workspace',
         lblRedact: 'Redact Internal',
+        lblAgents: 'Include AI Sessions',
         notesTitle: 'Brief Notes (Optional)',
         btnApply: 'Apply Custom',
         morePresets: 'More presets:',
@@ -1032,6 +1057,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         ['t-lbl-ticket', 'lblTicket'],
         ['t-lbl-scan', 'lblScan'],
         ['t-lbl-redact', 'lblRedact'],
+        ['t-lbl-agents', 'lblAgents'],
         ['t-notes-title', 'notesTitle'],
         ['t-btn-apply', 'btnApply'],
         ['t-lbl-hi', 'lblHi'],
@@ -1133,6 +1159,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         ticketBaseUrl: document.getElementById('ctrl-ticket-url').value.trim(),
         scanDirs: document.getElementById('ctrl-scan-dir').value.trim(),
         redactInternal: document.getElementById('ctrl-redact').checked,
+        includeAgents: document.getElementById('ctrl-agents').checked,
         highlights: document.getElementById('in-highlights').value,
         pitfalls: document.getElementById('in-pitfalls').value,
         nextSteps: document.getElementById('in-next').value,
@@ -1420,6 +1447,7 @@ export function createWorkplaceServer({
           templates: SUPPORTED_REPORT_TEMPLATES,
           languages: SUPPORTED_REPORT_LANGUAGES,
           presets: WORKPLACE_PRESETS,
+          agentSources: SUPPORTED_AGENT_SOURCES,
           channels: SUPPORTED_REPORT_CHANNELS,
           datePresets: SUPPORTED_DATE_PRESETS,
         });

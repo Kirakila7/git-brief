@@ -1,6 +1,6 @@
 # git-brief
 
-[![Version](https://img.shields.io/badge/release-v2.1.1-2563EB?style=flat-square)](https://github.com/Kirakila7/git-brief/releases)
+[![Version](https://img.shields.io/badge/release-v2.2.0-2563EB?style=flat-square)](https://github.com/Kirakila7/git-brief/releases)
 [![Zero Dependencies](https://img.shields.io/badge/runtime_dependencies-0-10B981?style=flat-square)](./package.json)
 [![Package Size](https://img.shields.io/badge/package_size-%3C100KB-0F172A?style=flat-square)](./package.json)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square)](https://nodejs.org)
@@ -47,7 +47,11 @@ Exports **Markdown**, **Plain Text**, **Outlook/Gmail-ready Email HTML (`work-em
 - **One-Command Onboarding (`git-brief init --with-ci`)**: Generates `.git-brief.json`, ready-to-paste cron schedule snippet, and optional `.github/workflows/git-brief-weekly.yml`.
 - **Brief History & Monthly/Quarterly Rollups (`git-brief history rollup --days 30`)**: Automatically archives generated briefs and rolls them up into monthly/quarterly leadership reports.
 
-### 5. Open-Source Community Feedback Triage Loop (`git-brief feedback`)
+### 5. Opt-In Local AI Agent Activity Collector (`--include-agents`)
+- Pure local, read-only scanner (opt-in via `--include-agents` or the Studio **Advanced** toggle) that summarizes non-commit work from **Antigravity**, **DSH**, **Claude Code**, and **Codex** sessions in the selected time window.
+- Automatically filters small talk, masks secrets/emails/phone numbers/local home paths, and merges AI-assisted work with git commits (even on **0-commit** planning/debugging days).
+
+### 6. Open-Source Community Feedback Triage Loop (`git-brief feedback`)
 - Collects public discussions from **GitHub, Reddit, Dev.to, Bluesky** + local JSON/CSV/TXT exports.
 - **Security Moderation Gate**: Isolates prompt-injection attempts, redacts leaked secrets/emails/phones, filters spam/noise, deduplicates cross-platform requests, classifies into 6 categories (`P0–P3`), drafts GitHub Issues, and feeds approved seeds into `--from-feedback`.
 

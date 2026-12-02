@@ -174,12 +174,20 @@ export function categorizeCommits(commits = []) {
     .map(([id, group]) => ({ id, label: group.label, enLabel: group.enLabel, items: group.items }));
 }
 
+function formatAgentActivityLine(item) {
+  const art = item.artifacts?.length ? ` (${item.artifacts.slice(0, 2).join(', ')})` : '';
+  return `[${item.sourceLabel || item.source}] ${item.summary}${art}`;
+}
+
 function pickItems(context, isEn) {
   if (context.highlights?.length > 0) return context.highlights;
   if (context.commits?.length > 0) {
     return context.commits
       .slice(0, 10)
       .map((c) => (context.isMultiRepo && c.project ? `[${c.project}] ${c.subject}` : c.subject));
+  }
+  if (context.agentActivity?.items?.length > 0) {
+    return context.agentActivity.items.slice(0, 8).map(formatAgentActivityLine);
   }
   return [isEn ? 'Continued module implementation and verification' : '推进当前模块开发与联调验证'];
 }
@@ -289,6 +297,7 @@ export function formatWorkReport(
   const shortName = context.projectName.split('/').pop() || context.projectName;
   const isMultiRepo = Boolean(context.isMultiRepo && context.projects?.length > 0);
   const hasExplicitHighlights = Boolean(context.highlights?.length > 0);
+  const agentLines = (context.agentActivity?.items || []).slice(0, 6).map(formatAgentActivityLine);
   const items = pickItems(context, isEn);
   const pitfalls = context.pitfalls || [];
   const nextSteps = context.nextSteps || [];
@@ -748,6 +757,12 @@ export function formatWorkReport(
         ]
       : [];
 
+  const agentSectionLabel = isEn
+    ? 'AI Agent & Non-Commit Work (Antigravity / DSH / Claude / Codex)'
+    : 'AI 协作与非代码工作（Antigravity / DSH / Claude / Codex）';
+  const showSeparateAgentSection =
+    agentLines.length > 0 && (context.commits?.length > 0 || hasExplicitHighlights);
+
   const qqText = [
     reportTitle,
     isMultiRepo
@@ -760,6 +775,9 @@ export function formatWorkReport(
     '',
     `${doneLabel}:`,
     ...qqDoneLines,
+    ...(showSeparateAgentSection
+      ? ['', `${agentSectionLabel}:`, ...agentLines.map((a, idx) => `${idx + 1}. ${a}`)]
+      : []),
     ...(pitfalls.length > 0
       ? ['', `${riskLabel}:`, ...pitfalls.map((p, idx) => `${idx + 1}. ${p}`)]
       : []),
@@ -780,6 +798,9 @@ export function formatWorkReport(
     '',
     `#### ${doneLabel}`,
     ...mdDoneLines,
+    ...(showSeparateAgentSection
+      ? ['', `#### ${agentSectionLabel}`, ...agentLines.map((a) => `- ${linkifyTickets(a, ticketBaseUrl)}`)]
+      : []),
     ...categoryMdLines,
     ...(pitfalls.length > 0
       ? ['', `#### ${riskLabel}`, ...pitfalls.map((p) => `- ${linkifyTickets(p, ticketBaseUrl)}`)]
@@ -813,6 +834,7 @@ export function formatWorkReport(
       ],
       sections: [
         { heading: doneLabel, items },
+        ...(showSeparateAgentSection ? [{ heading: agentSectionLabel, items: agentLines }] : []),
         ...(pitfalls.length > 0 ? [{ heading: riskLabel, items: pitfalls }] : []),
         ...(nextSteps.length > 0 ? [{ heading: nextLabel, items: nextSteps }] : []),
       ],

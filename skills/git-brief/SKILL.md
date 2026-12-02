@@ -55,6 +55,8 @@ fi
    - `--profile <name>` to switch between named workspace configs (e.g., `work` vs `oss`).
    - `--ticket-base-url https://jira.example.com/browse` to auto-link `PROJ-123` tickets.
    - `--redact-internal` to mask private RFC1918 IPs, `.internal`/`.corp`/`.local` hostnames, and leaked secrets.
+   - `--include-agents` (opt-in, local read-only) to merge sanitized non-commit work summaries from Antigravity, DSH, Claude Code, and Codex sessions.
+   - `--lang zh|en` and `--preset standup|daily-me|weekly-team|exec-safe|release|perf-q` for instant bilingual workplace presets.
 
 ### Step 4: Safe Team Dispatch, Onboarding, History Rollup & Feedback Loop
 All outbound commands default to safe `dryRun=true`. Always preview first and add `--execute` only after explicit user confirmation.

@@ -30,6 +30,8 @@ export const DEFAULT_CONFIG = {
   defaultAuthor: '',
   ticketBaseUrl: '',
   redactInternal: false,
+  includeAgents: false,
+  agentSources: 'antigravity,dsh,claude,codex',
   reportEndpoint: '',
   qqGroupId: '',
   qqUserId: '',
@@ -148,7 +150,7 @@ export function validateConfigPatch(patch = {}) {
       continue;
     }
 
-    if (key === 'redactInternal') {
+    if (key === 'redactInternal' || key === 'includeAgents') {
       normalized[key] = value === true || value === 'true' || value === '1';
       continue;
     }

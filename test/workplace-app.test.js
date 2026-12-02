@@ -36,7 +36,7 @@ function rawHttpRequest({ port, method = 'GET', path = '/', headers = {}, body =
 }
 
 test('workplace web app HTML compiles cleanly with zero external CDN URLs, zh/en i18n, and presets', () => {
-  const html = buildWorkplaceAppHtml({ version: '2.1.1' });
+  const html = buildWorkplaceAppHtml({ version: '2.2.0' });
   assert.ok(html.includes('git-brief 工作台'));
   assert.ok(html.includes('data-lang="en"'));
   assert.ok(html.includes('晨会站会'));
@@ -81,7 +81,8 @@ test('local workplace web app server serves UI, APIs, masked secrets, history ro
     assert.equal(metaRes.status, 200);
     const meta = JSON.parse(metaRes.text);
     assert.equal(meta.ok, true);
-    assert.equal(meta.version, '2.1.1');
+    assert.equal(meta.version, '2.2.0');
+    assert.deepEqual(meta.agentSources, ['antigravity', 'dsh', 'claude', 'codex']);
     assert.equal(meta.presets.length, 6);
     assert.deepEqual(meta.languages, ['zh', 'en']);
     assert.equal(meta.config.reportSecret.includes('very-secret-signing-token-9876'), false);

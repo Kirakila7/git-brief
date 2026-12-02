@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { collectAgentActivity } from './agent-activity.js';
 import {
   collectGitContext,
   collectMultiRepoContext,
@@ -99,6 +100,7 @@ const VALUE_FLAGS = new Map([
   ['--days', 'days'],
   ['--limit', 'limit'],
   ['--watch-dirs', 'watchDirs'],
+  ['--agent-sources', 'agentSources'],
 ]);
 
 const ARRAY_FLAGS = new Map([
@@ -117,6 +119,7 @@ const BOOLEAN_FLAGS = new Map([
   ['--published', 'published'],
   ['--create-issues', 'createIssues'],
   ['--redact-internal', 'redactInternal'],
+  ['--include-agents', 'includeAgents'],
   ['--plain-webhook', 'plainWebhook'],
   ['--with-ci', 'withCi'],
   ['--global', 'global'],
@@ -299,6 +302,8 @@ function applyPresetToOpts(opts) {
 function collectCliContext(opts, savedCfg, { repoPath, since }) {
   const author = opts.author !== undefined ? opts.author : savedCfg.defaultAuthor || '';
   const redactInternal = Boolean(opts.redactInternal || savedCfg.redactInternal);
+  const includeAgents = Boolean(opts.includeAgents || savedCfg.includeAgents);
+  const agentSources = opts.agentSources || savedCfg.agentSources || 'antigravity,dsh,claude,codex';
   const until = opts.until || '';
   const rangePreset = opts.rangePreset || '';
   const scanDirs = [
@@ -309,34 +314,48 @@ function collectCliContext(opts, savedCfg, { repoPath, since }) {
     ...normalizePathList(opts.repos),
     ...(opts.allWatched ? normalizePathList(savedCfg.watchRepos) : []),
   ];
-  if (scanDirs.length > 0 || explicitRepos.length > 0 || opts.allWatched) {
-    return collectMultiRepoContext({
-      scanDirs,
-      repos: explicitRepos,
-      maxDepth: opts.maxDepth ? Number(opts.maxDepth) : 2,
-      since,
-      until,
-      rangePreset,
-      author,
-      redactInternal,
-      projectName: opts.projectName,
-      highlights: opts.highlights,
-      pitfalls: opts.pitfalls,
-      nextSteps: opts.nextSteps,
-    });
+  const baseContext =
+    scanDirs.length > 0 || explicitRepos.length > 0 || opts.allWatched
+      ? collectMultiRepoContext({
+          scanDirs,
+          repos: explicitRepos,
+          maxDepth: opts.maxDepth ? Number(opts.maxDepth) : 2,
+          since,
+          until,
+          rangePreset,
+          author,
+          redactInternal,
+          projectName: opts.projectName,
+          highlights: opts.highlights,
+          pitfalls: opts.pitfalls,
+          nextSteps: opts.nextSteps,
+        })
+      : collectGitContext({
+          repoPath,
+          projectName: opts.projectName,
+          since,
+          until,
+          rangePreset,
+          author,
+          redactInternal,
+          highlights: opts.highlights,
+          pitfalls: opts.pitfalls,
+          nextSteps: opts.nextSteps,
+        });
+
+  if (includeAgents) {
+    return {
+      ...baseContext,
+      agentActivity: collectAgentActivity({
+        sources: agentSources,
+        since,
+        until,
+        rangePreset,
+        redactInternal,
+      }),
+    };
   }
-  return collectGitContext({
-    repoPath,
-    projectName: opts.projectName,
-    since,
-    until,
-    rangePreset,
-    author,
-    redactInternal,
-    highlights: opts.highlights,
-    pitfalls: opts.pitfalls,
-    nextSteps: opts.nextSteps,
-  });
+  return baseContext;
 }
 
 async function maybeEnrichWithAI({ opts, savedCfg, context, repoPath, since }) {

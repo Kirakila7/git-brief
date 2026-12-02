@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -10,6 +10,7 @@ import {
   buildGitHubIssueDrafts,
   buildReportWebhookRequest,
   categorizeCommits,
+  collectAgentActivity,
   collectFeedbackFromSources,
   collectGitContext,
   computeDingtalkSignature,
@@ -82,17 +83,17 @@ function makeContext(overrides = {}) {
   return { ...base, analytics: analyzeGitContext(base) };
 }
 
-test('packaging manifests are aligned at 2.1.1 with zero runtime dependencies, zero anime, and zero personal paths', () => {
+test('packaging manifests are aligned at 2.2.0 with zero runtime dependencies, zero anime, and zero personal paths', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const agy = JSON.parse(readFileSync(join(ROOT, 'plugin.json'), 'utf8'));
   const codex = JSON.parse(readFileSync(join(ROOT, '.codex-plugin/plugin.json'), 'utf8'));
   const gemini = JSON.parse(readFileSync(join(ROOT, 'gemini-extension.json'), 'utf8'));
 
   assert.equal(pkg.name, 'git-brief');
-  assert.equal(pkg.version, '2.1.1');
-  assert.equal(agy.version, '2.1.1');
-  assert.equal(codex.version, '2.1.1');
-  assert.equal(gemini.version, '2.1.1');
+  assert.equal(pkg.version, '2.2.0');
+  assert.equal(agy.version, '2.2.0');
+  assert.equal(codex.version, '2.2.0');
+  assert.equal(gemini.version, '2.2.0');
   assert.equal(pkg.dependencies, undefined);
 
   const srcFiles = readdirSync(join(ROOT, 'src')).map((f) => join(ROOT, 'src', f));
@@ -491,6 +492,124 @@ test('feedback moderation loop and CLI end-to-end commands run cleanly', async (
     const rolled = JSON.parse(rollupOut);
     assert.equal(rolled.ok, true);
     assert.ok(rolled.entriesMerged >= 1);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('local AI agent activity collector scans Antigravity/DSH/Claude/Codex safely, filters chitchat, redacts PII, and enriches 0-commit briefs', () => {
+  const tmpDir = mkdtempSync(join(tmpdir(), 'git-brief-agents-'));
+  try {
+    const nowIso = new Date().toISOString();
+
+    // 1. Mock Antigravity brain session + markdown artifact
+    const agyConv = join(tmpDir, 'agy', 'conv-1001');
+    mkdirSync(join(agyConv, '.system_generated', 'logs'), { recursive: true });
+    writeFileSync(join(agyConv, 'architecture_rfc.md'), '# Architecture RFC\n', 'utf8');
+    writeFileSync(
+      join(agyConv, '.system_generated', 'logs', 'transcript.jsonl'),
+      [
+        JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', created_at: nowIso, content: '<USER_REQUEST>\n好的\n</USER_REQUEST>' }),
+        JSON.stringify({
+          type: 'USER_INPUT',
+          source: 'USER_EXPLICIT',
+          created_at: nowIso,
+          content: '<USER_REQUEST>\n/goal Design PROJ-900 billing retry pipeline with dev@corp.com and sk-secretkey1234567890abcd on 10.2.3.4\n</USER_REQUEST>',
+        }),
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 2. Mock DSH session
+    const dshDir = join(tmpDir, 'dsh');
+    mkdirSync(dshDir, { recursive: true });
+    writeFileSync(
+      join(dshDir, 'session-1.json'),
+      JSON.stringify({
+        messages: [
+          { role: 'user', timestamp: nowIso, content: 'Audit Kubernetes ingress timeout config in /home/alice/infra' },
+        ],
+      }),
+      'utf8'
+    );
+
+    // 3. Mock Claude Code JSONL
+    const claudeDir = join(tmpDir, 'claude');
+    mkdirSync(claudeDir, { recursive: true });
+    writeFileSync(
+      join(claudeDir, 'proj.jsonl'),
+      JSON.stringify({
+        type: 'user',
+        timestamp: nowIso,
+        message: { content: 'Refactor OAuth token refresh middleware and add regression tests' },
+      }) + '\n',
+      'utf8'
+    );
+
+    // 4. Mock Codex JSONL
+    const codexDir = join(tmpDir, 'codex');
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      join(codexDir, 'rollout.jsonl'),
+      JSON.stringify({
+        type: 'event_msg',
+        timestamp: nowIso,
+        payload: { type: 'user_message', message: 'Benchmark PostgreSQL query plan for weekly rollups' },
+      }) + '\n',
+      'utf8'
+    );
+
+    const activity = collectAgentActivity({
+      since: '24 hours ago',
+      redactInternal: true,
+      customPaths: {
+        antigravity: join(tmpDir, 'agy'),
+        dsh: [dshDir],
+        claude: [claudeDir],
+        codex: [codexDir],
+      },
+    });
+
+    assert.equal(activity.totalSessions, 4);
+    assert.equal(activity.bySource.antigravity, 1);
+    assert.equal(activity.bySource.dsh, 1);
+    assert.equal(activity.bySource.claude, 1);
+    assert.equal(activity.bySource.codex, 1);
+
+    const agyItem = activity.items.find((i) => i.source === 'antigravity');
+    assert.ok(agyItem.summary.includes('PROJ-900'));
+    assert.equal(agyItem.summary.includes('dev@corp.com'), false);
+    assert.equal(agyItem.summary.includes('sk-secretkey'), false);
+    assert.equal(agyItem.summary.includes('10.2.3.4'), false);
+    assert.ok(agyItem.summary.includes('[REDACTED_EMAIL]'));
+    assert.ok(agyItem.summary.includes('[REDACTED_SECRET]'));
+    assert.ok(agyItem.summary.includes('[INTERNAL_IP]'));
+    assert.ok(agyItem.artifacts.includes('architecture_rfc'));
+
+    const dshItem = activity.items.find((i) => i.source === 'dsh');
+    assert.equal(dshItem.summary.includes('/home/alice'), false);
+    assert.ok(dshItem.summary.includes('~/infra'));
+
+    // 0-commit day still produces a complete work report from AI agent sessions
+    const zeroCommitReport = formatWorkReport(
+      {
+        isGitRepo: true,
+        projectName: 'demo/workspace',
+        branch: 'main',
+        commits: [],
+        stats: { filesChanged: 0, insertions: 0, deletions: 0 },
+        highlights: [],
+        pitfalls: [],
+        nextSteps: [],
+        agentActivity: activity,
+        collectedAt: nowIso,
+      },
+      { template: 'daily', lang: 'zh' }
+    );
+    assert.ok(zeroCommitReport.markdown.includes('[Antigravity]'));
+    assert.ok(zeroCommitReport.markdown.includes('[DSH]'));
+    assert.ok(zeroCommitReport.markdown.includes('[Claude Code]'));
+    assert.ok(zeroCommitReport.markdown.includes('[Codex]'));
   } finally {
     rmSync(tmpDir, { recursive: true, force: true });
   }

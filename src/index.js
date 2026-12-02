@@ -1,4 +1,11 @@
 export {
+  collectAgentActivity,
+  isSubstantiveWorkTask,
+  parseSinceTimestampMs,
+  sanitizeAgentText,
+  SUPPORTED_AGENT_SOURCES,
+} from './agent-activity.js';
+export {
   analyzeGitContext,
   classifyCommitType,
   formatCommitsCsv,
