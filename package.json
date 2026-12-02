@@ -14,12 +14,18 @@
     "type": "git",
     "url": "https://github.com/Kirakila7/git-brief.git"
   },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "files": [
     "src",
     "skills",
     "plugin.json",
     ".codex-plugin",
     "gemini-extension.json",
+    "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
@@ -31,6 +37,9 @@
   },
   "keywords": [
     "git-brief",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
     "work-report",
     "daily-report",
     "weekly-report",
@@ -46,6 +55,14 @@
     "slack",
     "dingtalk"
   ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.0.1-rc.1 <0.1.0 || >=0.1.0-rc.1 <0.3.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
   "engines": {
     "node": ">=20.0.0"
   },
