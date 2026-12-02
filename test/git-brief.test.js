@@ -82,17 +82,17 @@ function makeContext(overrides = {}) {
   return { ...base, analytics: analyzeGitContext(base) };
 }
 
-test('packaging manifests are aligned at 2.1.0 with zero runtime dependencies, zero anime, and zero personal paths', () => {
+test('packaging manifests are aligned at 2.1.1 with zero runtime dependencies, zero anime, and zero personal paths', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const agy = JSON.parse(readFileSync(join(ROOT, 'plugin.json'), 'utf8'));
   const codex = JSON.parse(readFileSync(join(ROOT, '.codex-plugin/plugin.json'), 'utf8'));
   const gemini = JSON.parse(readFileSync(join(ROOT, 'gemini-extension.json'), 'utf8'));
 
   assert.equal(pkg.name, 'git-brief');
-  assert.equal(pkg.version, '2.1.0');
-  assert.equal(agy.version, '2.1.0');
-  assert.equal(codex.version, '2.1.0');
-  assert.equal(gemini.version, '2.1.0');
+  assert.equal(pkg.version, '2.1.1');
+  assert.equal(agy.version, '2.1.1');
+  assert.equal(codex.version, '2.1.1');
+  assert.equal(gemini.version, '2.1.1');
   assert.equal(pkg.dependencies, undefined);
 
   const srcFiles = readdirSync(join(ROOT, 'src')).map((f) => join(ROOT, 'src', f));

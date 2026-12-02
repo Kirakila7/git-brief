@@ -1,6 +1,6 @@
 {
   "name": "git-brief",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Product-grade zero-dependency workplace engineering brief studio (local web app + CLI): daily/weekly/standup/exec/release/perf reports, analytics, signed 6-channel webhooks, history rollups, and open-source feedback triage.",
   "type": "module",
   "main": "src/index.js",

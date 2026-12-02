@@ -1,6 +1,6 @@
 # git-brief
 
-[![Version](https://img.shields.io/badge/release-v2.1.0-2563EB?style=flat-square)](https://github.com/Kirakila7/git-brief/releases)
+[![Version](https://img.shields.io/badge/release-v2.1.1-2563EB?style=flat-square)](https://github.com/Kirakila7/git-brief/releases)
 [![Zero Dependencies](https://img.shields.io/badge/runtime_dependencies-0-10B981?style=flat-square)](./package.json)
 [![Package Size](https://img.shields.io/badge/package_size-%3C100KB-0F172A?style=flat-square)](./package.json)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square)](https://nodejs.org)

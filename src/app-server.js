@@ -251,8 +251,10 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
       --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Inter', sans-serif;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
+      max-width: 100%;
+      overflow-x: clip;
       font-family: var(--sans);
       background: var(--bg);
       color: var(--ink);
@@ -262,15 +264,19 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     /* Clean frosted topbar */
     .topbar {
       position: sticky; top: 0; z-index: 30;
-      background: rgba(255, 255, 255, 0.88);
+      background: rgba(255, 255, 255, 0.9);
       backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: 1320px; margin: 0 auto; padding: 12px 24px;
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      max-width: 1320px; margin: 0 auto; padding: 11px 24px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 12px 16px;
     }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-text { min-width: 0; flex: 1; }
     .logo-mark {
       width: 30px; height: 30px; border-radius: 9px;
       background: linear-gradient(135deg, #0F172A, #2563EB);
@@ -278,60 +284,86 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
       display: grid; place-items: center; flex-shrink: 0;
       box-shadow: 0 2px 6px rgba(37,99,235,0.22);
     }
-    .brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+    .brand-name { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .brand-repo {
       font-size: 12px; color: var(--muted); font-family: var(--mono);
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
 
     /* Segmented nav */
     .seg {
       display: inline-flex; background: #F1F5F9; padding: 3px; border-radius: 10px; gap: 2px;
+      max-width: 100%; overflow-x: auto; scrollbar-width: none;
     }
+    .seg::-webkit-scrollbar { display: none; }
     .seg-btn {
       border: none; background: transparent; color: var(--muted);
-      padding: 6px 13px; border-radius: 8px; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+      padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap; flex-shrink: 0;
+      text-align: center;
     }
     .seg-btn:hover { color: var(--ink); }
     .seg-btn.active {
       background: #FFF; color: var(--ink); font-weight: 700;
       box-shadow: 0 1px 3px rgba(15,23,42,0.08);
     }
-    .top-right { display: flex; align-items: center; gap: 10px; }
+    .top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
 
-    /* Calm single-row Preset & Quick Bar */
+    /* Calm responsive Preset & Quick Bar */
     .preset-bar {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
     }
     .preset-inner {
       max-width: 1320px; margin: 0 auto; padding: 10px 24px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px 14px;
     }
-    .preset-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .preset-pills {
+      display: flex; align-items: center; gap: 6px;
+      min-width: 0; flex: 1 1 auto;
+      overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      padding: 2px 0;
+    }
+    .preset-pills::-webkit-scrollbar { display: none; }
     .preset-pill {
       border: 1px solid var(--border); background: var(--surface-soft); color: var(--ink-2);
       padding: 6px 13px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s ease;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap; flex-shrink: 0;
     }
     .preset-pill:hover { border-color: #93C5FD; color: var(--brand); background: #FFF; }
     .preset-pill.active {
       background: var(--brand); border-color: var(--brand); color: #FFF;
       box-shadow: 0 2px 8px rgba(37,99,235,0.22);
     }
-    .quick-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .quick-actions {
+      display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    }
 
-    /* Collapsible Advanced Drawer */
+    /* Collapsible Advanced Drawer (pure responsive grid) */
     .adv-drawer {
       display: none; background: #F8FAFC; border-top: 1px solid var(--border);
     }
     .adv-drawer.open { display: block; }
     .adv-inner {
-      max-width: 1320px; margin: 0 auto; padding: 12px 24px;
-      display: flex; gap: 14px; flex-wrap: wrap; align-items: end;
+      max-width: 1320px; margin: 0 auto; padding: 14px 24px 16px;
+      display: flex; flex-direction: column; gap: 14px;
     }
-    .field { display: flex; flex-direction: column; gap: 5px; }
+    .adv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: 12px; align-items: end;
+    }
+    .adv-notes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+      gap: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .adv-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap;
+    }
+    .adv-extra-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
     .field label {
       font-size: 11px; font-weight: 700; color: var(--muted);
       letter-spacing: 0.03em;
@@ -340,7 +372,10 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
       font-family: inherit; font-size: 13px; color: var(--ink); background: #FFF;
       border: 1px solid var(--border-strong); border-radius: 9px; padding: 7px 11px;
       outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      max-width: 100%; min-width: 0;
     }
+    .adv-inner input:not([type="checkbox"]), .adv-inner select, .card input:not([type="checkbox"]), .card select { width: 100%; }
+    input[type="checkbox"] { width: 16px; height: 16px; flex-shrink: 0; margin: 0; accent-color: var(--brand); }
     input:focus, select:focus, textarea:focus {
       border-color: var(--brand);
       box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
@@ -350,100 +385,154 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     .btn {
       border: 1px solid var(--border-strong); background: #FFF; color: var(--ink);
       padding: 7px 13px; border-radius: 9px; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap; flex-shrink: 0;
     }
     .btn:hover { background: var(--surface-soft); }
-    .btn-primary {
-      background: var(--brand); border-color: var(--brand); color: #FFF;
-    }
+    .btn-primary { background: var(--brand); border-color: var(--brand); color: #FFF; }
     .btn-primary:hover { background: var(--brand-dark); }
-    .btn-subtle {
-      border: 1px solid transparent; background: #F1F5F9; color: var(--ink-2);
-    }
+    .btn-subtle { border: 1px solid transparent; background: #F1F5F9; color: var(--ink-2); }
     .btn-subtle:hover { background: #E2E8F0; }
-    .btn-danger {
-      background: var(--danger); border-color: var(--danger); color: #FFF;
-    }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #FFF; }
     .check-row {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 13px; font-weight: 600; color: var(--ink-2); height: 34px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 600; color: var(--ink-2); min-height: 34px;
+      cursor: pointer; white-space: nowrap;
     }
 
-    main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 56px; }
+    main { max-width: 1320px; margin: 0 auto; padding: 18px 24px 56px; }
     .view.hidden { display: none; }
 
     /* KPI Strip */
     .kpi-grid {
       display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
     }
-    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kpi {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 14px 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.03);
+      padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); min-width: 0;
     }
     .kpi-lbl { font-size: 12px; font-weight: 600; color: var(--muted); }
     .kpi-val {
-      font-size: 24px; font-weight: 800; font-family: var(--mono);
+      font-size: clamp(18px, 2vw, 24px); font-weight: 800; font-family: var(--mono);
       margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .kpi-sub {
+      font-size: 11px; color: var(--muted); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
 
     /* Studio 2-Pane Layout */
     .studio-grid {
-      display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 18px; align-items: start;
+      display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 18px; align-items: start;
     }
-    @media (max-width: 980px) { .studio-grid { grid-template-columns: 1fr; } }
+    .studio-grid > * { min-width: 0; }
 
     .card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
       padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.03);
+      min-width: 0; max-width: 100%;
     }
     .card-head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
     }
-    .card-head h2, .card-head h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+    .card-head h2, .card-head h3 {
+      margin: 0; font-size: 14px; font-weight: 700; color: var(--ink);
+      min-width: 0; overflow-wrap: anywhere;
+    }
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .out-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+    }
 
     .badge-safe {
       background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;
-      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
     }
     .pills { display: flex; flex-wrap: wrap; gap: 6px; }
     .pill {
       background: var(--brand-soft); color: var(--brand-dark);
       font-family: var(--mono); font-size: 11px; font-weight: 600;
-      padding: 3px 9px; border-radius: 999px;
+      padding: 3px 9px; border-radius: 999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
     }
     .bar-row { margin-bottom: 9px; }
-    .bar-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+    .bar-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; gap: 8px; }
     .bar-track { height: 6px; background: #EEF2F6; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--brand); border-radius: 999px; }
-    .signal { font-size: 12px; padding: 9px 11px; border-radius: 9px; margin-top: 8px; line-height: 1.5; }
+    .signal { font-size: 12px; padding: 9px 11px; border-radius: 9px; margin-top: 8px; line-height: 1.5; overflow-wrap: anywhere; }
     .signal-warn { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
     .signal-info { background: #F8FAFC; border: 1px solid var(--border); color: var(--ink-2); }
 
     .commit-list { max-height: 200px; overflow: auto; font-family: var(--mono); font-size: 12px; }
     .commit-item {
-      padding: 7px 0; border-bottom: 1px solid #F1F5F9; display: flex; gap: 8px; line-height: 1.45;
+      padding: 7px 0; border-bottom: 1px solid #F1F5F9; display: flex; gap: 8px; line-height: 1.45; min-width: 0;
     }
+    .commit-item span:last-child { min-width: 0; overflow-wrap: anywhere; }
     .commit-item:last-child { border-bottom: none; }
     .commit-sha { color: var(--brand); font-weight: 700; flex-shrink: 0; }
 
-    .svg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .svg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
     .svg-box svg { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); display: block; }
-    .email-wrap { background: #F1F5F9; padding: 18px; border-radius: 12px; overflow: auto; }
+    .email-wrap { background: #F1F5F9; padding: 14px; border-radius: 12px; overflow: auto; max-width: 100%; }
     pre.json-out {
       background: #0F172A; color: #E2E8F0; padding: 14px; border-radius: 10px;
-      font-family: var(--mono); font-size: 12px; overflow: auto; max-height: 380px; margin: 0;
+      font-family: var(--mono); font-size: 12px; overflow: auto; max-height: 380px; margin: 0; max-width: 100%;
     }
     .history-row {
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
       padding: 11px 0; border-bottom: 1px solid #F1F5F9; flex-wrap: wrap;
     }
     .toast {
-      position: fixed; bottom: 22px; right: 22px; background: #0F172A; color: #FFF;
+      position: fixed; bottom: 20px; right: 20px; background: #0F172A; color: #FFF;
       padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      display: none; z-index: 60; box-shadow: 0 10px 28px rgba(15,23,42,0.22);
+      display: none; z-index: 60; box-shadow: 0 10px 28px rgba(15,23,42,0.22); max-width: calc(100vw - 40px);
+    }
+
+    /* Responsive Breakpoints (Split IDE pane, Tablet & Mobile) */
+    @media (max-width: 1080px) {
+      .studio-grid { grid-template-columns: 1fr; }
+      .studio-main { order: -1; }
+    }
+    @media (max-width: 960px) {
+      .topbar-inner {
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 10px 16px;
+        gap: 10px 12px;
+      }
+      .nav-primary {
+        grid-column: 1 / -1;
+        order: 3;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .nav-primary .seg-btn { padding: 6px 6px; font-size: 12.5px; }
+      .preset-inner {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 10px 16px;
+        gap: 8px;
+      }
+      .quick-actions {
+        width: 100%;
+        justify-content: flex-end;
+      }
+      .quick-actions select { flex: 1 1 140px; min-width: 0; }
+      .adv-inner { padding: 12px 16px; }
+      main { padding: 16px 16px 48px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    }
+    @media (max-width: 540px) {
+      .topbar-inner { padding: 10px 12px; }
+      .preset-inner, .adv-inner { padding: 8px 12px; }
+      main { padding: 12px 12px 44px; }
+      .card { padding: 14px; border-radius: 12px; }
+      .kpi { padding: 12px 13px; border-radius: 12px; }
+      .btn { padding: 6px 10px; font-size: 12.5px; }
+      .preset-pill { padding: 5px 11px; font-size: 12.5px; }
+      .card-actions { width: 100%; }
+      .card-actions .btn { flex: 1 1 auto; text-align: center; }
     }
     @media print {
       .topbar, .preset-bar, .no-print, button { display: none !important; }
@@ -457,13 +546,13 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     <div class="topbar-inner">
       <div class="brand">
         <div class="logo-mark">GB</div>
-        <div style="min-width:0;">
+        <div class="brand-text">
           <div class="brand-name" id="t-app-title">git-brief 工作台</div>
           <div class="brand-repo" id="meta-subtitle">正在读取仓库…</div>
         </div>
       </div>
 
-      <nav class="seg" aria-label="Primary navigation">
+      <nav class="seg nav-primary" aria-label="Primary navigation">
         <button type="button" class="seg-btn active" data-view="studio" id="t-nav-studio" onclick="showView('studio')">简报工作台</button>
         <button type="button" class="seg-btn" data-view="dispatch" id="t-nav-dispatch" onclick="showView('dispatch')">群推送</button>
         <button type="button" class="seg-btn" data-view="feedback" id="t-nav-feedback" onclick="showView('feedback')">反馈审查</button>
@@ -483,34 +572,59 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     <div class="preset-inner">
       <div class="preset-pills" id="preset-pills"></div>
       <div class="quick-actions">
-        <select id="ctrl-window" onchange="onManualControlChange()" aria-label="Time window"></select>
-        <button type="button" class="btn btn-subtle" id="btn-adv" onclick="toggleAdvanced()">高级筛选 ▾</button>
+        <button type="button" class="btn btn-subtle" id="btn-adv" onclick="toggleAdvanced()">高级选项 ▾</button>
         <button type="button" class="btn btn-primary" id="t-btn-refresh" onclick="refreshBrief()">刷新</button>
       </div>
     </div>
 
     <div class="adv-drawer" id="adv-drawer">
       <div class="adv-inner">
-        <div class="field">
-          <label id="t-lbl-template">报告模板</label>
-          <select id="ctrl-template" onchange="onManualControlChange()"></select>
+        <div class="adv-grid">
+          <div class="field">
+            <label id="t-lbl-window">时间范围</label>
+            <select id="ctrl-window" onchange="onManualControlChange()" aria-label="Time window"></select>
+          </div>
+          <div class="field">
+            <label id="t-lbl-template">报告模板</label>
+            <select id="ctrl-template" onchange="onManualControlChange()"></select>
+          </div>
+          <div class="field">
+            <label id="t-lbl-author">统计视角</label>
+            <input id="ctrl-author" placeholder="留空=全员，或填 me" onchange="onManualControlChange()" />
+          </div>
+          <div class="field">
+            <label id="t-lbl-ticket">工单系统前缀</label>
+            <input id="ctrl-ticket-url" placeholder="https://jira.example.com/browse" onchange="onManualControlChange()" />
+          </div>
+          <div class="field">
+            <label id="t-lbl-scan">多仓库目录</label>
+            <input id="ctrl-scan-dir" placeholder="可选，如 ~/workspace" onchange="onManualControlChange()" />
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="ctrl-redact" onchange="onManualControlChange()" />
+            <span id="t-lbl-redact">内网脱敏</span>
+          </label>
         </div>
-        <div class="field">
-          <label id="t-lbl-author">统计视角</label>
-          <input id="ctrl-author" placeholder="留空=全员，或填 me" style="width:165px;" onchange="onManualControlChange()" />
+
+        <div class="adv-notes-grid">
+          <div class="field">
+            <label id="t-lbl-hi">自定义亮点 / 核心交付（每行一条）</label>
+            <textarea id="in-highlights" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label id="t-lbl-risk">自定义风险与卡点（每行一条）</label>
+            <textarea id="in-pitfalls" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label id="t-lbl-next">自定义下一步计划（每行一条）</label>
+            <textarea id="in-next" rows="2"></textarea>
+          </div>
         </div>
-        <div class="field">
-          <label id="t-lbl-ticket">工单系统前缀</label>
-          <input id="ctrl-ticket-url" placeholder="https://jira.example.com/browse" style="width:225px;" onchange="onManualControlChange()" />
+
+        <div class="adv-foot">
+          <div class="adv-extra-presets" id="extra-preset-pills"></div>
+          <button type="button" class="btn btn-primary" id="t-btn-apply" onclick="refreshBrief()">应用自定义</button>
         </div>
-        <div class="field">
-          <label id="t-lbl-scan">多仓库目录</label>
-          <input id="ctrl-scan-dir" placeholder="可选，如 ~/workspace" style="width:185px;" onchange="onManualControlChange()" />
-        </div>
-        <label class="check-row">
-          <input type="checkbox" id="ctrl-redact" onchange="onManualControlChange()" />
-          <span id="t-lbl-redact">内网脱敏</span>
-        </label>
       </div>
     </div>
   </section>
@@ -520,26 +634,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     <section class="view" data-view="studio">
       <div class="kpi-grid" id="kpi-grid"></div>
       <div class="studio-grid">
-        <div>
-          <article class="card no-print">
-            <div class="card-head">
-              <h3 id="t-notes-title">补充要点（可选）</h3>
-              <button type="button" class="btn btn-subtle" id="t-btn-apply" onclick="refreshBrief()">更新预览</button>
-            </div>
-            <div class="field" style="margin-bottom:10px;">
-              <label id="t-lbl-hi">核心交付 / 亮点（每行一条）</label>
-              <textarea id="in-highlights" rows="3"></textarea>
-            </div>
-            <div class="field" style="margin-bottom:10px;">
-              <label id="t-lbl-risk">风险与卡点（每行一条）</label>
-              <textarea id="in-pitfalls" rows="2"></textarea>
-            </div>
-            <div class="field">
-              <label id="t-lbl-next">下一步计划（每行一条）</label>
-              <textarea id="in-next" rows="2"></textarea>
-            </div>
-          </article>
-
+        <div class="studio-side">
           <article class="card">
             <div class="card-head">
               <h3 id="t-insights-title">工程洞察</h3>
@@ -555,18 +650,18 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
           </article>
         </div>
 
-        <div>
+        <div class="studio-main">
           <article class="card">
             <div class="card-head">
               <h2 id="preview-title">报告预览</h2>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
+              <div class="card-actions no-print">
                 <button type="button" class="btn btn-primary" id="t-btn-copy" onclick="copyCurrentOutput()">一键复制</button>
                 <button type="button" class="btn" id="t-btn-save" onclick="saveBundle()">保存归档</button>
                 <button type="button" class="btn" id="t-btn-pdf" onclick="window.print()">导出 PDF</button>
               </div>
             </div>
 
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;" class="no-print">
+            <div class="out-toolbar no-print">
               <div class="seg">
                 <button type="button" class="seg-btn active" data-out="markdown" id="t-out-md" onclick="switchOutTab('markdown')">Markdown</button>
                 <button type="button" class="seg-btn" data-out="plain" id="t-out-plain" onclick="switchOutTab('plain')">纯文本</button>
@@ -694,9 +789,10 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         navDispatch: '群推送',
         navFeedback: '反馈审查',
         navHistory: '历史汇总',
-        advOpen: '高级筛选 ▴',
-        advClosed: '高级筛选 ▾',
+        advOpen: '高级选项 ▴',
+        advClosed: '高级选项 ▾',
         refresh: '刷新',
+        lblWindow: '时间范围',
         lblTemplate: '报告模板',
         lblAuthor: '统计视角',
         phAuthor: '留空=全员，或填 me',
@@ -705,7 +801,8 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         phScan: '可选，如 ~/workspace',
         lblRedact: '内网脱敏',
         notesTitle: '补充要点（可选）',
-        btnApply: '更新预览',
+        btnApply: '应用自定义',
+        morePresets: '更多预设：',
         lblHi: '核心交付 / 亮点（每行一条）',
         phHi: '留空将自动从 Git 提交提炼',
         lblRisk: '风险与卡点（每行一条）',
@@ -780,9 +877,10 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         navDispatch: 'Dispatch',
         navFeedback: 'Feedback',
         navHistory: 'History',
-        advOpen: 'Filters ▴',
-        advClosed: 'Filters ▾',
+        advOpen: 'Advanced ▴',
+        advClosed: 'Advanced ▾',
         refresh: 'Refresh',
+        lblWindow: 'Time Window',
         lblTemplate: 'Template',
         lblAuthor: 'Author Scope',
         phAuthor: 'blank=team or me',
@@ -791,7 +889,8 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         phScan: 'optional ~/workspace',
         lblRedact: 'Redact Internal',
         notesTitle: 'Brief Notes (Optional)',
-        btnApply: 'Apply',
+        btnApply: 'Apply Custom',
+        morePresets: 'More presets:',
         lblHi: 'Highlights / Deliverables (one per line)',
         phHi: 'Leave blank to derive from git commits',
         lblRisk: 'Risks / Blockers (one per line)',
@@ -900,13 +999,21 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
     }
 
     function renderPresetPills() {
-      const wrap = document.getElementById('preset-pills');
-      wrap.innerHTML = PRESETS.map((p) => {
+      const primary = PRESETS.slice(0, 4);
+      const extra = PRESETS.slice(4);
+      const makeBtn = (p) => {
         const label = state.lang === 'en' ? p.labelEn : p.labelZh;
         const desc = state.lang === 'en' ? p.descEn : p.descZh;
         const cls = p.id === state.activePreset ? 'preset-pill active' : 'preset-pill';
         return '<button type="button" class="' + cls + '" title="' + esc(desc) + '" onclick="applyPreset(\\'' + esc(p.id) + '\\')">' + esc(label) + '</button>';
-      }).join('');
+      };
+      document.getElementById('preset-pills').innerHTML = primary.map(makeBtn).join('');
+      const extraWrap = document.getElementById('extra-preset-pills');
+      if (extraWrap) {
+        extraWrap.innerHTML =
+          '<span style="font-size:12px;color:#64748B;font-weight:600;">' + esc(t('morePresets')) + '</span>' +
+          extra.map(makeBtn).join('');
+      }
     }
 
     function applyI18n() {
@@ -919,6 +1026,7 @@ export function buildWorkplaceAppHtml({ version = getVersion() } = {}) {
         ['t-nav-feedback', 'navFeedback'],
         ['t-nav-history', 'navHistory'],
         ['t-btn-refresh', 'refresh'],
+        ['t-lbl-window', 'lblWindow'],
         ['t-lbl-template', 'lblTemplate'],
         ['t-lbl-author', 'lblAuthor'],
         ['t-lbl-ticket', 'lblTicket'],

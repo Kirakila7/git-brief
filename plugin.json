@@ -1,7 +1,7 @@
 {
   "name": "git-brief",
   "displayName": "Git Brief",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Product-grade zero-dependency workplace engineering brief studio (local web app + CLI): daily/weekly/standup/exec/release/perf reports, analytics, HMAC-signed webhooks, history rollups, and open-source feedback triage.",
   "author": {
     "name": "Kirakila7",
